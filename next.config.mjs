@@ -1,6 +1,16 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: 'standalone',
+  outputFileTracingExcludes: {
+    '*': [
+      './public/uploads/**',
+      './data/**',
+      './backups/**',
+      './exports/**',
+      './Referentes/**',
+      './baileys_local_auth/**',
+    ],
+  },
   reactStrictMode: true,
   images: {
     unoptimized: true,
