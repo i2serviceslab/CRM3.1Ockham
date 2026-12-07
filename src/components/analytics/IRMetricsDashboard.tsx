@@ -34,7 +34,8 @@ interface IRMetricsDashboardProps {
 }
 
 export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts, onOpenContact360, tenantName }) => {
-  const [timeframe, setTimeframe] = useState<'30D' | '90D' | 'YTD' | 'ALL'>('30D');
+  const [timeframe, setTimeframe] = useState<'30D' | '90D' | 'YTD' | 'ALL'>('ALL');
+  const [summary, setSummary] = useState<any>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [widgetConfig, setWidgetConfig] = useState({
     showKPIs: true,
@@ -53,6 +54,19 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
       }
     } catch (e) {}
   }, []);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/analytics/summary?timeframe=${timeframe}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (!cancelled && data?.success) setSummary(data);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [timeframe]);
 
   const handleSaveWidgetConfig = (newConfig: typeof widgetConfig) => {
     setWidgetConfig(newConfig);
@@ -73,25 +87,23 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
     return contacts;
   }, [contacts, timeframe]);
 
-  // Computed metrics
-  const totalContacts = filteredContacts.length;
-  const hnwCount = filteredContacts.filter((c) => (c.investorType || '').includes('HNW') || (c.investorType || '').includes('Retail')).length;
-  const peCount = filteredContacts.filter((c) => (c.investorType || '').includes('PE') || (c.investorType || '').includes('Institutional')).length;
-  const familyCount = filteredContacts.filter((c) => (c.investorType || '').includes('Family') || (c.investorType || '').includes('Office')).length;
-  const advisorCount = totalContacts - (hnwCount + peCount + familyCount);
+  // Computed metrics (prefer real server-side full-DB summary over paginated 120 slice)
+  const totalContacts = summary ? summary.totalContacts : filteredContacts.length;
+  const hnwCount = summary ? summary.composition.hnwCount : filteredContacts.filter((c) => (c.investorType || '').includes('HNW') || (c.investorType || '').includes('Retail')).length;
+  const peCount = summary ? summary.composition.peCount : filteredContacts.filter((c) => (c.investorType || '').includes('PE') || (c.investorType || '').includes('Institutional')).length;
+  const familyCount = summary ? summary.composition.familyCount : filteredContacts.filter((c) => (c.investorType || '').includes('Family') || (c.investorType || '').includes('Office')).length;
+  const advisorCount = summary ? summary.composition.advisorCount : (totalContacts - (hnwCount + peCount + familyCount));
 
-  // Fix 1: KPI metrics
-  const totalActivities = filteredContacts.reduce((acc, c) => acc + (c.activities?.length || 0) + (c.voiceNotes?.length || 0), 0);
-  const totalDocs = filteredContacts.reduce((acc, c) => acc + (c.documents?.length || 0) + (c.cards?.length || 0), 0);
+  const totalActivities = summary ? summary.totalActivities : filteredContacts.reduce((acc, c) => acc + (c.activities?.length || 0) + (c.voiceNotes?.length || 0), 0);
+  const totalDocs = summary ? summary.totalDocs : filteredContacts.reduce((acc, c) => acc + (c.documents?.length || 0) + (c.cards?.length || 0), 0);
 
-  // Fix 3: Investor composition percentages
   const totalComposition = Math.max(1, peCount + familyCount + hnwCount + advisorCount);
-  const pePct = Math.round((peCount / totalComposition) * 100);
-  const familyPct = Math.round((familyCount / totalComposition) * 100);
-  const hnwPct = Math.round((hnwCount / totalComposition) * 100);
-  const advisorPct = Math.round((advisorCount / totalComposition) * 100);
+  const pePct = summary ? summary.composition.pePct : Math.round((peCount / totalComposition) * 100);
+  const familyPct = summary ? summary.composition.familyPct : Math.round((familyCount / totalComposition) * 100);
+  const hnwPct = summary ? summary.composition.hnwPct : Math.round((hnwCount / totalComposition) * 100);
+  const advisorPct = summary ? summary.composition.advisorPct : Math.round((advisorCount / totalComposition) * 100);
 
-  // Fix 4: Geographic distribution
+  // Geographic distribution
   const locationGroups = [
     { label: '🇨🇦 Vancouver & Toronto', keys: ['vancouver', 'toronto', 'canada', 'bc', 'ontario'], color: 'text-sky-400', desc: 'Principal hub de fondos de minería en Canadá.' },
     { label: '🇺🇸 New York & Boston', keys: ['new york', 'boston', 'usa', 'united states', 'ny', 'nyc'], color: 'text-emerald-400', desc: 'Institucionales y Private Equity de EE. UU.' },
@@ -99,13 +111,13 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
     { label: '🇨🇴 Colombia & LatAm', keys: ['colombia', 'bogota', 'medellin', 'latam', 'mexico', 'brazil'], color: 'text-purple-400', desc: 'Aliados regionales.' },
   ];
   const contactsWithLocation = filteredContacts.filter(c => c.location);
-  const geoData = locationGroups.map(g => {
+  const geoData = summary?.geoData || locationGroups.map(g => {
     const count = contactsWithLocation.filter(c => g.keys.some(k => (c.location || '').toLowerCase().includes(k))).length;
     const pct = contactsWithLocation.length > 0 ? Math.round((count / contactsWithLocation.length) * 100) : 0;
     return { ...g, count, pct };
   });
 
-  // Fix 2: Pipeline Funnel
+  // Pipeline Funnel
   const STAGE_GROUPS = [
     { stage: 'Primer Contacto', filter: (c: Contact) => true, color: 'bg-sky-500' },
     { stage: 'Presentación / Deck Enviado', filter: (c: Contact) => ['Deck sent', 'Presentation sent', 'Presentacion enviada', 'Interested - early'].includes(c.stage), color: 'bg-purple-500' },
@@ -118,28 +130,28 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
     count: sg.filter === STAGE_GROUPS[0].filter ? filteredContacts.length : filteredContacts.filter(sg.filter).length,
   }));
   const maxCount = Math.max(1, filteredContacts.length);
-  const pipelineDisplayData = pipelineData.map(item => ({
+  const pipelineDisplayData = summary?.pipelineData || pipelineData.map(item => ({
     ...item,
     percentage: Math.round((item.count / maxCount) * 100)
   }));
 
   // Engagement calculation
   const totalScore = filteredContacts.reduce((acc, c) => acc + (c.leadScore || 70), 0);
-  const avgScore = totalContacts > 0 ? Math.round(totalScore / totalContacts) : 75;
+  const avgScore = summary ? summary.avgScore : (totalContacts > 0 ? Math.round(totalScore / totalContacts) : 75);
 
   return (
     <div className="space-y-6 font-['Urbanist'] w-full animate-fadeIn">
       {/* Header Bar */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/5 pb-4">
         <div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-xl font-black text-white uppercase tracking-tight flex items-center gap-2">
-              <BarChart3 style={{ color: 'var(--primary-color)' }} className="w-5 h-5" />
+              <BarChart3 style={{ color: 'var(--primary-color)' }} className="w-5 h-5 shrink-0" />
               <span>Panel de Inteligencia & Métricas IR {tenantName || 'Corporativo'}</span>
             </h2>
             <span
               style={{ backgroundColor: 'var(--primary-color)', color: '#000000' }}
-              className="px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase shadow-md"
+              className="px-2.5 py-0.5 rounded-full font-black text-[10px] uppercase shadow-md whitespace-nowrap shrink-0"
             >
               RELACIONES DE INVERSIÓN
             </span>
@@ -262,7 +274,7 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
 
       {/* Dashboard Customizer Control Panel */}
       {isEditing && (
-        <div className="p-5 rounded-sm bg-slate-900/90 border border-red-500/30 space-y-4 animate-fadeIn shadow-2xl">
+        <div className="p-5 rounded-sm bg-[#161618]/90 border border-red-500/30 space-y-4 animate-fadeIn shadow-2xl">
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <div className="flex items-center gap-2">
               <Sliders className="w-4 h-4 text-[#FF002C]" />
@@ -292,7 +304,7 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
             <button
               onClick={() => handleSaveWidgetConfig({ ...widgetConfig, showKPIs: !widgetConfig.showKPIs })}
               className={`p-3 rounded-sm border text-left flex items-center justify-between transition-all cursor-pointer ${
-                widgetConfig.showKPIs ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-slate-950 border-white/5 text-slate-500'
+                widgetConfig.showKPIs ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-[#0b0b0c] border-white/5 text-slate-500'
               }`}
             >
               <span className="text-xs font-black">1. Tarjetas KPI Rápidas</span>
@@ -303,7 +315,7 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
             <button
               onClick={() => handleSaveWidgetConfig({ ...widgetConfig, showComposition: !widgetConfig.showComposition })}
               className={`p-3 rounded-sm border text-left flex items-center justify-between transition-all cursor-pointer ${
-                widgetConfig.showComposition ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-slate-950 border-white/5 text-slate-500'
+                widgetConfig.showComposition ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-[#0b0b0c] border-white/5 text-slate-500'
               }`}
             >
               <span className="text-xs font-black">2. Composición Red</span>
@@ -314,7 +326,7 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
             <button
               onClick={() => handleSaveWidgetConfig({ ...widgetConfig, showGeographic: !widgetConfig.showGeographic })}
               className={`p-3 rounded-sm border text-left flex items-center justify-between transition-all cursor-pointer ${
-                widgetConfig.showGeographic ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-slate-950 border-white/5 text-slate-500'
+                widgetConfig.showGeographic ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-[#0b0b0c] border-white/5 text-slate-500'
               }`}
             >
               <span className="text-xs font-black">3. Hubs Geográficos</span>
@@ -325,7 +337,7 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
             <button
               onClick={() => handleSaveWidgetConfig({ ...widgetConfig, showFunnel: !widgetConfig.showFunnel })}
               className={`p-3 rounded-sm border text-left flex items-center justify-between transition-all cursor-pointer ${
-                widgetConfig.showFunnel ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-slate-950 border-white/5 text-slate-500'
+                widgetConfig.showFunnel ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-[#0b0b0c] border-white/5 text-slate-500'
               }`}
             >
               <span className="text-xs font-black">4. Embudo de Velocidad</span>
@@ -336,7 +348,7 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
             <button
               onClick={() => handleSaveWidgetConfig({ ...widgetConfig, showTopScorers: !widgetConfig.showTopScorers })}
               className={`p-3 rounded-sm border text-left flex items-center justify-between transition-all cursor-pointer ${
-                widgetConfig.showTopScorers ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-slate-950 border-white/5 text-slate-500'
+                widgetConfig.showTopScorers ? 'bg-red-500/10 border-red-500/40 text-red-300' : 'bg-[#0b0b0c] border-white/5 text-slate-500'
               }`}
             >
               <span className="text-xs font-black">5. Top Inversionistas</span>
@@ -479,7 +491,7 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                {geoData.map((g, idx) => (
+                {geoData.map((g: any, idx: number) => (
                   <div key={idx} style={{ backgroundColor: 'var(--bg-card-inner)' }} className="p-4 rounded-sm space-y-1">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-extrabold text-white">{g.label}</span>
@@ -509,7 +521,7 @@ export const IRMetricsDashboard: React.FC<IRMetricsDashboardProps> = ({ contacts
               </div>
 
               <div className="space-y-2.5">
-                {pipelineDisplayData.map((item, idx) => (
+                {pipelineDisplayData.map((item: any, idx: number) => (
                   <div key={idx} style={{ backgroundColor: 'var(--bg-card-inner)' }} className="p-3 rounded-sm space-y-1.5">
                     <div className="flex items-center justify-between text-xs font-bold">
                       <span className="text-slate-200">{item.stage}</span>

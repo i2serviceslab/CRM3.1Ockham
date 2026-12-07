@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma';
 import { getSession, COPPER_GIANT_TENANT_ID } from '@/lib/auth';
 import { ensurePersistentData } from '@/lib/auto-seed';
 import { executeWorkflowsForContact } from '@/lib/workflow-engine';
+import { upsertContactToGhl, syncContactToBrevo } from '@/lib/ghl';
 
 export async function GET(request: Request) {
   try {
@@ -153,6 +154,14 @@ export async function POST(request: Request) {
 
     await executeWorkflowsForContact({ triggerType: 'LEAD_SCORE_ABOVE' }, contact);
     await executeWorkflowsForContact({ triggerType: 'STAGE_CHANGED', triggerValue: contact.stage }, contact);
+
+    // Sincronización bidireccional automática hacia GoHighLevel y Brevo (evitando bucles si viene de GHL)
+    if (contact.source !== 'GoHighLevel') {
+      Promise.allSettled([
+        upsertContactToGhl(contact),
+        syncContactToBrevo(contact),
+      ]).catch((syncErr) => console.warn('GHL/Brevo background sync warning:', syncErr));
+    }
 
     return NextResponse.json({ success: true, contact });
   } catch (error: any) {

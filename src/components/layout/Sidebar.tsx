@@ -17,6 +17,7 @@ import {
   FolderKanban,
   Bot,
   Globe,
+  Zap,
 } from 'lucide-react';
 
 export type ActiveTab =
@@ -27,6 +28,7 @@ export type ActiveTab =
   | 'social-calendar'
   | 'meetings'
   | 'whatsapp'
+  | 'ghl'
   | 'workflows'
   | 'hermes-agent'
   | 'kaizen-radar'
@@ -44,6 +46,8 @@ interface SidebarProps {
   brandName?: string;
   brandLogo?: string;
   selectedTenant?: any;
+  isOpen?: boolean;
+  onClose?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -53,28 +57,42 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onLogout,
   brandName = 'Copper Giant Resources Corp.',
   brandLogo,
+  isOpen = false,
+  onClose,
 }) => {
   const currentLogo = brandLogo || '/logo.webp';
   const menuItems = [
-    { id: 'contacts' as ActiveTab, label: '360° Contacts', icon: Users, badge: contactCount },
-    { id: 'graph' as ActiveTab, label: 'Relationship Graph', icon: Network, highlight: true },
-    { id: 'followup' as ActiveTab, label: 'Follow-up Pipeline', icon: Clock },
+    { id: 'contacts' as ActiveTab, label: 'Contactos 360°', icon: Users, badge: contactCount },
+    { id: 'graph' as ActiveTab, label: 'Grafo de Red', icon: Network, highlight: true },
+    { id: 'followup' as ActiveTab, label: 'Pipeline', icon: Clock },
     { id: 'hermes-agent' as ActiveTab, label: 'El Olimpo AI', icon: Bot, badge: 'Olimpo', highlight: true },
-    { id: 'roadshows' as ActiveTab, label: 'Roadshows & Summits', icon: Calendar, badge: 'Events' },
-    { id: 'social-calendar' as ActiveTab, label: 'Social Calendar', icon: Calendar, badge: 'IR' },
-    { id: 'meetings' as ActiveTab, label: 'Meeting Intelligence', icon: Mic },
-    { id: 'whatsapp' as ActiveTab, label: 'WhatsApp Olimpo', icon: MessageSquare, badge: 'En Línea' },
-    { id: 'workflows' as ActiveTab, label: 'Workflows & Rules', icon: Workflow },
-    { id: 'media-drive' as ActiveTab, label: 'Repositorio & Drive IA', icon: FolderKanban, badge: 'Drive' },
-    { id: 'users' as ActiveTab, label: 'Users & Roles', icon: Users, badge: 'RBAC' },
-    { id: 'backups' as ActiveTab, label: 'Database Backups', icon: Database, badge: 'Auto' },
-    { id: 'analytics' as ActiveTab, label: 'Analytics & Reports', icon: BarChart3 },
-    { id: 'kaizen-radar' as ActiveTab, label: 'Kaizen & SEO/GEO', icon: Globe, badge: 'GEO', highlight: true },
-    { id: 'settings' as ActiveTab, label: 'Branding & Theme', icon: Sliders },
+    { id: 'roadshows' as ActiveTab, label: 'Roadshows', icon: Calendar, badge: 'Events' },
+    { id: 'social-calendar' as ActiveTab, label: 'Calendario Social', icon: Calendar, badge: 'IR' },
+    { id: 'meetings' as ActiveTab, label: 'Reuniones IA', icon: Mic },
+    { id: 'whatsapp' as ActiveTab, label: 'WhatsApp', icon: MessageSquare, badge: 'En Línea' },
+    { id: 'ghl' as ActiveTab, label: 'GoHighLevel', icon: Zap, badge: 'Live', highlight: true },
+    { id: 'workflows' as ActiveTab, label: 'Automatizaciones', icon: Workflow },
+    { id: 'media-drive' as ActiveTab, label: 'Drive IA', icon: FolderKanban, badge: 'Drive' },
+    { id: 'users' as ActiveTab, label: 'Usuarios y Roles', icon: Users, badge: 'RBAC' },
+    { id: 'backups' as ActiveTab, label: 'Backups BD', icon: Database, badge: 'Auto' },
+    { id: 'analytics' as ActiveTab, label: 'Analítica IR', icon: BarChart3 },
+    { id: 'kaizen-radar' as ActiveTab, label: 'Kaizen SEO/GEO', icon: Globe, badge: 'GEO', highlight: true },
+    { id: 'settings' as ActiveTab, label: 'Marca y Tema', icon: Sliders },
   ];
 
   return (
-    <aside className="w-64 h-screen fixed top-0 left-0 bg-[#1C1B1B] border-r border-white/10 flex flex-col justify-between p-4 z-40 shrink-0 select-none">
+    <>
+      {isOpen && (
+        <div
+          onClick={onClose}
+          className="fixed inset-0 bg-black/60 backdrop-blur-xs z-40 lg:hidden"
+        />
+      )}
+      <aside
+        className={`w-64 h-screen fixed top-0 left-0 bg-[#1C1B1B] border-r border-white/10 flex flex-col justify-between p-4 z-50 shrink-0 select-none transition-transform duration-200 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+        }`}
+      >
       {/* Top Header & Official Company Logo */}
       <div className="space-y-4">
         <div className="flex items-center gap-3 px-2 py-2 border-b border-white/10 group relative">
@@ -116,7 +134,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
               className="h-8 w-auto object-contain transition-transform duration-200 hover:scale-105 shrink-0"
             />
             <div className="flex flex-col min-w-0 flex-1">
-              <span className="text-xs font-bold text-white uppercase tracking-wider leading-tight truncate">
+              <span className="text-[11px] font-bold text-white uppercase tracking-wider leading-tight">
                 {brandName}
               </span>
               <span className="text-[10px] font-mono text-[var(--accent-primary)] font-semibold uppercase tracking-widest leading-none mt-0.5">
@@ -184,5 +202,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
     </aside>
+    </>
   );
 };

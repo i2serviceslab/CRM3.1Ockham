@@ -100,18 +100,19 @@ export const MagicLogin: React.FC<MagicLoginProps> = ({ onLoginSuccess }) => {
         {whatsappStep === 'PHONE' ? (
           <form onSubmit={handleWhatsAppSend} className="space-y-5">
             <div className="space-y-2">
-              <label className="block text-xs font-black text-slate-300 uppercase tracking-wider">
+              <label htmlFor="whatsapp-phone-input" className="block text-xs font-black text-slate-300 uppercase tracking-wider">
                 Número de Celular WhatsApp Autorizado
               </label>
               <div className="relative">
                 <Smartphone className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
                 <input
+                  id="whatsapp-phone-input"
                   type="text"
                   required
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  placeholder="3207116676 o +57 320 711 6676"
-                  className="w-full pl-11 pr-4 py-3.5 bg-slate-950 border border-white/10 rounded-sm text-xs font-mono text-white placeholder-slate-600 focus:outline-none focus:border-red-400 transition-all"
+                  placeholder="+57 300 000 0000"
+                  className="w-full pl-11 pr-4 py-3.5 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-red-400 transition-all"
                 />
               </div>
               <p className="text-[11px] text-slate-400 leading-relaxed">
@@ -131,8 +132,8 @@ export const MagicLogin: React.FC<MagicLoginProps> = ({ onLoginSuccess }) => {
         ) : (
           <form onSubmit={handleWhatsAppVerify} className="space-y-5">
             {codeSent && (
-              <div className="p-3.5 rounded-sm bg-red-500/10 border border-red-500/30 text-center space-y-1">
-                <div className="flex items-center justify-center gap-1.5 text-[#FF002C] text-xs font-bold">
+              <div className="p-3.5 rounded-sm bg-emerald-500/10 border border-emerald-500/30 text-center space-y-1">
+                <div className="flex items-center justify-center gap-1.5 text-emerald-400 text-xs font-bold">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>Código enviado a tu WhatsApp vía Olimpus</span>
                 </div>
@@ -159,7 +160,7 @@ export const MagicLogin: React.FC<MagicLoginProps> = ({ onLoginSuccess }) => {
                 value={whatsappCode}
                 onChange={(e) => setWhatsappCode(e.target.value)}
                 placeholder="000000"
-                className="w-full py-3.5 text-center tracking-[0.5em] text-2xl font-mono font-black rounded-sm bg-slate-950 border border-white/10 text-[#FF002C] focus:outline-none focus:border-red-400"
+                className="w-full py-3.5 text-center tracking-[0.5em] text-2xl font-mono font-black rounded-sm bg-[#0b0b0c] border border-white/10 text-[#FF002C] focus:outline-none focus:border-red-400"
               />
             </div>
 

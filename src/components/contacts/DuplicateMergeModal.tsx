@@ -69,7 +69,7 @@ export const DuplicateMergeModal: React.FC<{
 
   return (
     <div className="fixed inset-0 bg-black/75 backdrop-blur-md z-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-[#191a2e] border border-white/10 rounded-sm shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="w-full max-w-2xl bg-[#1C1B1B] border border-white/10 rounded-sm shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         <div className="p-5 border-b border-white/10 flex items-center justify-between">
           <div className="flex items-center gap-2 text-white font-bold text-sm">
             <GitMerge className="w-4 h-4 text-[#FF002C]" />

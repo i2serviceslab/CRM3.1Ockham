@@ -56,7 +56,7 @@ export default function SuperAdminDashboard({
   // Form State
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
-  const [primaryColor, setPrimaryColor] = useState('#3b82f6');
+  const [primaryColor, setPrimaryColor] = useState('#FF002C');
   const [adminName, setAdminName] = useState('');
   const [adminPhone, setAdminPhone] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -146,7 +146,7 @@ export default function SuperAdminDashboard({
   return (
     <div className="space-y-8 animate-fadeIn">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6 rounded-sm bg-gradient-to-r from-slate-900 via-slate-900/90 to-blue-950/40 border border-blue-500/20 shadow-2xl">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6 rounded-sm bg-gradient-to-r from-[#161618] via-[#161618]/90 to-blue-950/40 border border-blue-500/20 shadow-2xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-amber-400">
             <ShieldCheck className="w-6 h-6" />
@@ -232,7 +232,7 @@ export default function SuperAdminDashboard({
         {currentTenantId && (
           <button
             onClick={() => onSelectTenant(null)}
-            className="px-4 py-2.5 rounded-sm bg-blue-500/10 border border-blue-500/30 text-blue-400 text-xs font-bold hover:bg-blue-500/20 transition-colors"
+            className="px-4 py-2.5 rounded-sm bg-white/5 border border-white/10 text-neutral-200 text-xs font-bold hover:bg-white/10 transition-colors"
           >
             Reset View to Global Super Admin
           </button>
@@ -273,7 +273,7 @@ export default function SuperAdminDashboard({
                   <div className="flex items-center gap-3">
                     <div
                       className="w-10 h-10 rounded-sm flex items-center justify-center font-black text-slate-950 text-sm shadow-md"
-                      style={{ backgroundColor: t.primaryColor || '#3b82f6' }}
+                      style={{ backgroundColor: t.primaryColor || '#FF002C' }}
                     >
                       {t.name.substring(0, 2).toUpperCase()}
                     </div>
@@ -325,7 +325,7 @@ export default function SuperAdminDashboard({
                 <div className="pt-2 flex items-center justify-between border-t border-white/5 gap-2">
                   <button
                     onClick={() => onSelectTenant(t)}
-                    className="flex-1 py-2 px-3 rounded-sm bg-blue-500/10 hover:bg-blue-500/20 text-blue-400 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
+                    className="flex-1 py-2 px-3 rounded-sm bg-white/5 hover:bg-white/10 border border-white/10 text-neutral-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
                   >
                     <ExternalLink className="w-3.5 h-3.5" />
                     Inspect CRM Replica
@@ -378,7 +378,7 @@ export default function SuperAdminDashboard({
                   placeholder="e.g. Minera Andes Corp"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-sm bg-slate-900 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                  className="w-full px-4 py-2.5 rounded-sm bg-[#161618] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
 
@@ -390,7 +390,7 @@ export default function SuperAdminDashboard({
                     placeholder="andes-corp"
                     value={slug}
                     onChange={(e) => setSlug(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-sm bg-slate-900 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-mono"
+                    className="w-full px-4 py-2.5 rounded-sm bg-[#161618] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-mono"
                   />
                 </div>
 
@@ -418,7 +418,7 @@ export default function SuperAdminDashboard({
                     placeholder="e.g. Carlos Mendoza (CEO)"
                     value={adminName}
                     onChange={(e) => setAdminName(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-sm bg-slate-900 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                    className="w-full px-4 py-2.5 rounded-sm bg-[#161618] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                   />
                 </div>
 
@@ -430,7 +430,7 @@ export default function SuperAdminDashboard({
                     placeholder="+573001234567"
                     value={adminPhone}
                     onChange={(e) => setAdminPhone(e.target.value)}
-                    className="w-full px-4 py-2.5 rounded-sm bg-slate-900 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-mono"
+                    className="w-full px-4 py-2.5 rounded-sm bg-[#161618] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400 font-mono"
                   />
                   <p className="text-[11px] text-slate-400">
                     The admin will receive their 6-digit login verification code directly via WhatsApp to this number.
@@ -442,7 +442,7 @@ export default function SuperAdminDashboard({
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2.5 rounded-sm bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition-colors"
+                  className="px-4 py-2.5 rounded-sm bg-[#222225] text-slate-300 text-xs font-bold hover:bg-[#2e2e32] transition-colors"
                 >
                   Cancel
                 </button>

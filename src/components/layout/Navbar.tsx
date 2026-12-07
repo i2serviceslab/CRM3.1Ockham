@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { Search, Shield, Sliders, LogOut } from 'lucide-react';
+import { Search, Shield, Sliders, LogOut, Menu } from 'lucide-react';
 
 interface NavbarProps {
   user: any;
@@ -12,6 +12,7 @@ interface NavbarProps {
   onOpenVideoCall?: () => void;
   onOpenAgenda?: () => void;
   onOpenLogin?: () => void;
+  onToggleSidebar?: () => void;
   searchTerm: string;
   setSearchTerm: (term: string) => void;
   totalContacts: number;
@@ -32,6 +33,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenVideoCall,
   onOpenAgenda,
   onOpenLogin,
+  onToggleSidebar,
   searchTerm,
   setSearchTerm,
   totalContacts,
@@ -45,10 +47,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   const currentLogo = brandLogo || '/logo.png';
 
   return (
-    <header className="h-16 bg-[#1C1B1B] px-6 flex items-center justify-between sticky top-0 z-50 border-b border-white/10 w-full select-none">
-      {/* Left: Master Console & Search Bar */}
-      <div className="flex items-center gap-4 flex-1 max-w-xl">
-        {/* Master Console Button */}
+    <header className="h-16 bg-[#1C1B1B] px-4 lg:px-6 flex items-center justify-between sticky top-0 z-30 border-b border-white/10 w-full select-none gap-3">
+      {/* Left: Mobile Menu Toggle & Search Bar */}
+      <div className="flex items-center gap-3 flex-1 max-w-xl">
+        {onToggleSidebar && (
+          <button
+            type="button"
+            onClick={onToggleSidebar}
+            aria-label="Abrir menú lateral"
+            className="lg:hidden p-2 rounded-sm bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 shrink-0"
+          >
+            <Menu className="w-4 h-4" />
+          </button>
+        )}
 
         {/* Search Input Bar */}
         <div className="relative w-full border border-white/10 rounded-sm focus-within:border-white/30 focus-within:ring-2 focus-within:ring-white/5 transition-all duration-200 bg-[#2A2A2A]">

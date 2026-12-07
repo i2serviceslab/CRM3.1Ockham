@@ -399,7 +399,7 @@ export const ContactModal: React.FC<ContactModalProps> = ({ onClose, onSuccess, 
 
                 {/* Live Extraction Preview */}
                 {(name || company || email || phone) && !ocrProcessing && (
-                  <div className="p-5 rounded-sm bg-[#141523] border border-emerald-500/30 space-y-3">
+                  <div className="p-5 rounded-sm bg-[#111113] border border-emerald-500/30 space-y-3">
                     <div className="flex items-center justify-between border-b border-white/10 pb-2">
                       <span className="text-[11px] font-black uppercase text-emerald-400 flex items-center gap-1.5 tracking-wider">
                         <CheckCircle2 className="w-4 h-4" />

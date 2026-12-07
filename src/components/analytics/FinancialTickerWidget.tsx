@@ -220,7 +220,7 @@ export const FinancialTickerWidget: React.FC = () => {
     }
 
     tickersRef.current = activeList;
-    setTickers(activeList);
+    setLoading(true);
     fetchRealQuotes(activeList, preferredCurr);
 
     const handleStorageChange = (e: StorageEvent) => {
@@ -416,9 +416,9 @@ export const FinancialTickerWidget: React.FC = () => {
       </div>
 
       {/* Tickers Display Grid */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className={`grid grid-cols-2 gap-3 ${tickers.length === 5 ? 'lg:grid-cols-5' : 'lg:grid-cols-4'}`}>
         {loading && tickers.length === 0 ? (
-          [1, 2, 3, 4].map((n) => (
+          [1, 2, 3, 4, 5].map((n) => (
             <div key={n} className="p-3 rounded-sm h-24 skeleton-shimmer border border-white/5" />
           ))
         ) : (
@@ -449,7 +449,7 @@ export const FinancialTickerWidget: React.FC = () => {
               </div>
               {ticker.volume && (
                 <div className="text-[11px] text-neutral-400 font-medium font-mono uppercase hidden sm:block">
-                  Vol: {ticker.volume}
+                  {ticker.volume.includes('/') ? ticker.volume : `Vol: ${ticker.volume}`}
                 </div>
               )}
             </div>

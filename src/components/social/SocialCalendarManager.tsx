@@ -560,7 +560,7 @@ export const SocialCalendarManager: React.FC<SocialCalendarManagerProps> = ({ te
                 onChange={(e) => setPlatformFilter(e.target.value)}
                 className="bg-[#161822] border border-white/10 rounded-sm px-3 py-1.5 text-xs text-slate-200 outline-none"
               >
-                <option value="all">All Platforms</option>
+                <option value="all">Todas las Plataformas</option>
                 <option value="instagram">Instagram</option>
                 <option value="x">X (Twitter)</option>
                 <option value="linkedin">LinkedIn</option>
@@ -644,7 +644,7 @@ export const SocialCalendarManager: React.FC<SocialCalendarManagerProps> = ({ te
                 className="flex items-center gap-1.5 px-4 py-1.5 text-xs font-black rounded-sm hover:brightness-110 transition-all shadow-lg shadow-black/50"
               >
                 <Plus className="w-4 h-4" />
-                New Post
+                Nueva Publicación
               </button>
             </div>
           </div>

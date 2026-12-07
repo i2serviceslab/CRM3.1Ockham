@@ -18,7 +18,7 @@ export async function GET(request: Request) {
       { name: '121 London', city: 'London', country: 'UK', dates: 'November 23–24, 2026', boothNumber: 'TBD', tenantId },
       { name: '121 Dubai', city: 'Dubai', country: 'UAE', dates: 'November 26–27, 2026', boothNumber: 'TBD', tenantId },
       { name: 'PDAC 2026 International Convention', city: 'Toronto', country: 'Canadá', dates: '01 - 04 de Marzo, 2026', boothNumber: 'Metro Toronto Convention Centre - Stand #2408', tenantId },
-      { name: 'Beaver Creek Precious Metals Summit', city: 'Beaver Creek, Colorado', country: 'EE. UU.', dates: '15 - 18 de Septiembre, 2026', boothNumber: 'Park Hyatt Beaver Creek - Tabla #14', tenantId }
+      { name: 'Beaver Creek Precious Metals Summit', city: 'Beaver Creek, Colorado', country: 'EE. UU.', dates: '15 - 18 de Septiembre, 2026', boothNumber: 'Park Hyatt Beaver Creek - Mesa #14', tenantId }
     ];
 
     let created = 0;

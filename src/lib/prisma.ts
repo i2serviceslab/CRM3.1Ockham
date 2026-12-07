@@ -36,7 +36,11 @@ const STARTUP_SQL_STATEMENTS = [
 async function initSqliteRuntime() {
   for (const sql of STARTUP_SQL_STATEMENTS) {
     try {
-      await prisma.$executeRawUnsafe(sql);
+      if (sql.trim().toUpperCase().startsWith('PRAGMA')) {
+        await prisma.$queryRawUnsafe(sql);
+      } else {
+        await prisma.$executeRawUnsafe(sql);
+      }
     } catch {}
   }
 }

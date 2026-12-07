@@ -410,7 +410,7 @@ export const MediaDriveManager: React.FC<MediaDriveManagerProps> = ({ tenantId, 
               <h1 className="text-2xl font-extrabold text-white tracking-tight uppercase flex items-center gap-2">
                 <span>Repositorio & Drive de Medios IA</span>
                 <span className="px-2.5 py-0.5 rounded-full bg-red-500/20 text-red-300 font-extrabold text-[10px] border border-red-500/30">
-                  HUMUNCULUS AI ENRICHED
+                  HOMUNCULUS AI ENRICHED
                 </span>
               </h1>
               <p className="text-xs text-slate-400 font-medium mt-0.5">
@@ -429,7 +429,7 @@ export const MediaDriveManager: React.FC<MediaDriveManagerProps> = ({ tenantId, 
             className="px-4 py-2.5 rounded-sm bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white font-extrabold text-xs uppercase tracking-wider transition-all flex items-center gap-2 shadow-lg cursor-pointer disabled:opacity-50"
           >
             <Bot className={`w-4 h-4 ${aiProcessing ? 'animate-spin' : ''}`} />
-            <span>{aiProcessing ? 'Organizando...' : 'Organizar con Humunculus IA'}</span>
+            <span>{aiProcessing ? 'Organizando...' : 'Organizar con Homunculus IA'}</span>
           </button>
 
           <button

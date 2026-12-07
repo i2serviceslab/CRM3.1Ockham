@@ -122,9 +122,18 @@ export function createDatabaseBackup(customLabel?: string): BackupFile {
       filepath: targetPath,
       sizeBytes: stats.size,
       sizeFormatted: formatBytes(stats.size),
-      createdAt: stats.birthtime.toISOString(),
+      createdAt: now.toISOString(),
     };
   }
+}
+
+function parseTimestampFromBackupName(filename: string): string | null {
+  // Matches backup_2026-11-30T18-58-28-444Z_...
+  const m = filename.match(/^backup_(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z/);
+  if (!m) return null;
+  const iso = `${m[1]}T${m[2]}:${m[3]}:${m[4]}.${m[5]}Z`;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
 export function listBackups(): BackupFile[] {
@@ -136,12 +145,13 @@ export function listBackups(): BackupFile[] {
       .map((filename) => {
         const filepath = path.join(backupsDir, filename);
         const stats = fs.statSync(filepath);
+        const parsedTs = parseTimestampFromBackupName(filename);
         return {
           filename,
           filepath,
           sizeBytes: stats.size,
           sizeFormatted: formatBytes(stats.size),
-          createdAt: stats.birthtime.toISOString(),
+          createdAt: parsedTs || stats.mtime.toISOString(),
         };
       })
       .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
@@ -190,6 +200,13 @@ export function cleanOldBackups(): void {
 }
 
 export function runAutoDailyBackupCheck(): void {
+  const g = globalThis as any;
+  const nowMs = Date.now();
+  if (g.__autoBackupRunning || (g.__lastAutoBackupCheck && nowMs - g.__lastAutoBackupCheck < 60000)) {
+    return;
+  }
+  g.__autoBackupRunning = true;
+  g.__lastAutoBackupCheck = nowMs;
   try {
     const backups = listBackups();
     if (backups.length === 0) {
@@ -207,6 +224,8 @@ export function runAutoDailyBackupCheck(): void {
     }
   } catch (err) {
     console.error('⚠️ [AutoBackup] Error en verificación de copia de seguridad:', err);
+  } finally {
+    g.__autoBackupRunning = false;
   }
 }
 

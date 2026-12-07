@@ -644,15 +644,14 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
               placeholder="Buscar en la red..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 bg-slate-900 border border-white/10 rounded-full text-xs text-white focus:outline-none focus:border-red-400"
+              className="w-full pl-9 pr-3 py-2 bg-[#161618] border border-white/10 rounded-full text-xs text-white focus:outline-none focus:border-red-400"
             />
           </div>
 
           <button
             onClick={handleRunAutoLink}
             disabled={isAutoLinking}
-            style={{ backgroundColor: 'rgba(0, 223, 223, 0.15)', borderColor: 'rgba(0, 223, 223, 0.4)', color: '#00DFDF' }}
-            className="px-4 py-2 border rounded-full text-xs font-black transition-all flex items-center gap-2 hover:scale-105 cursor-pointer shadow-lg disabled:opacity-50"
+            className="px-4 py-2 bg-[#1C1B1B] hover:bg-[#262629] border border-[#FF002C]/40 text-[#FF002C] rounded-full text-xs font-black transition-all flex items-center gap-2 hover:scale-105 cursor-pointer shadow-lg disabled:opacity-50"
             title="Escanear toda la base de datos de contactos para inferir relaciones por empresa, dominio corporativo y eventos"
           >
             <Sparkles className={`w-4 h-4 ${isAutoLinking ? 'animate-spin' : ''}`} />
@@ -783,7 +782,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
             </span>
 
             {/* Zoom & Reset Controls */}
-            <div className="flex items-center gap-2 bg-slate-950 border border-white/10 px-3 py-1 rounded-full text-[11px]">
+            <div className="flex items-center gap-2 bg-[#0b0b0c] border border-white/10 px-3 py-1 rounded-full text-[11px]">
               <button onClick={() => handleZoom(0.2)} className="hover:text-white" title="Acercar">
                 <ZoomIn className="w-3.5 h-3.5" />
               </button>
@@ -840,7 +839,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
               </div>
 
               {/* Contact Card Summary */}
-              <div className="p-4 rounded-sm bg-slate-950 border border-white/10 space-y-2">
+              <div className="p-4 rounded-sm bg-[#0b0b0c] border border-white/10 space-y-2">
                 <div className="flex items-center justify-between">
                   <h4 className="text-base font-black text-white">{selectedNode.name}</h4>
                   <span className="px-2.5 py-0.5 rounded-full bg-red-500/20 text-[#FF002C] border border-red-500/30 text-xs font-mono font-black">
@@ -883,7 +882,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                       const partner = isSource ? rel.targetContact : rel.sourceContact;
 
                       return (
-                        <div key={rel.id} className="p-3.5 rounded-sm bg-slate-950 border border-white/10 space-y-1.5 group">
+                        <div key={rel.id} className="p-3.5 rounded-sm bg-[#0b0b0c] border border-white/10 space-y-1.5 group">
                           <div className="flex items-center justify-between text-xs font-black text-white">
                             <span className="text-[#FF002C] font-bold">{rel.relationshipType}</span>
                             <div className="flex items-center gap-2">
@@ -898,7 +897,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                             </div>
                           </div>
                           {rel.notes && (
-                            <p className="text-[11px] text-slate-400 font-medium leading-relaxed bg-slate-900/60 p-2 rounded-sm border border-white/5">
+                            <p className="text-[11px] text-slate-400 font-medium leading-relaxed bg-[#161618]/60 p-2 rounded-sm border border-white/5">
                               {rel.notes}
                             </p>
                           )}
@@ -909,7 +908,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                   {relationships.filter(
                     (r) => r.sourceContactId === selectedNode.id || r.targetContactId === selectedNode.id
                   ).length === 0 && (
-                    <div className="p-4 text-center text-xs text-slate-500 rounded-sm bg-slate-950 border border-white/5">
+                    <div className="p-4 text-center text-xs text-slate-500 rounded-sm bg-[#0b0b0c] border border-white/5">
                       Este contacto aún no tiene vínculos registrados en la red.
                     </div>
                   )}
@@ -933,7 +932,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                     <button
                       key={c.id}
                       onClick={() => setSelectedNode(c)}
-                      className="w-full p-3 rounded-sm bg-slate-950 border border-white/10 hover:border-red-400/50 flex items-center justify-between text-left transition-all cursor-pointer group"
+                      className="w-full p-3 rounded-sm bg-[#0b0b0c] border border-white/10 hover:border-red-400/50 flex items-center justify-between text-left transition-all cursor-pointer group"
                     >
                       <div className="space-y-0.5">
                         <div className="text-xs font-black text-white group-hover:text-[#FF002C] transition-colors">
@@ -945,7 +944,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                       </div>
 
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-full bg-slate-900 border border-white/10 text-[10px] font-mono font-bold text-slate-300">
+                        <span className="px-2 py-0.5 rounded-full bg-[#161618] border border-white/10 text-[10px] font-mono font-bold text-slate-300">
                           {relCount} {relCount === 1 ? 'vínculo' : 'vínculos'}
                         </span>
                         <ArrowRight className="w-3.5 h-3.5 text-slate-500 group-hover:text-[#FF002C] group-hover:translate-x-0.5 transition-all" />
@@ -970,7 +969,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
               </h3>
               <button
                 onClick={() => setShowAddRelModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-900 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#161618] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
@@ -984,7 +983,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                 <select
                   value={sourceId}
                   onChange={(e) => setSourceId(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                  className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                   required
                 >
                   <option value="">Selecciona contacto 1...</option>
@@ -1003,7 +1002,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                 <select
                   value={relType}
                   onChange={(e) => setRelType(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400 font-bold"
+                  className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400 font-bold"
                 >
                   <option value="Referido por">Referido por (Introducción Directa)</option>
                   <option value="Co-Inversionista con">Co-Inversionista con</option>
@@ -1020,7 +1019,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                 <select
                   value={targetId}
                   onChange={(e) => setTargetId(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                  className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                   required
                 >
                   <option value="">Selecciona contacto 2...</option>
@@ -1041,7 +1040,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                   placeholder="Detalles de la relación (ej: Lo presentó en la cumbre de Beaver Creek)..."
                   value={notes}
                   onChange={(e) => setNotes(e.target.value)}
-                  className="w-full p-3.5 bg-slate-950 border border-white/10 rounded-sm text-xs text-white placeholder-slate-600 focus:outline-none focus:border-red-400"
+                  className="w-full p-3.5 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white placeholder-slate-600 focus:outline-none focus:border-red-400"
                 />
               </div>
 
@@ -1049,7 +1048,7 @@ export const ContactGraphView: React.FC<ContactGraphViewProps> = ({ contacts, on
                 <button
                   type="button"
                   onClick={() => setShowAddRelModal(false)}
-                  className="px-4 py-2.5 rounded-sm bg-slate-900 text-slate-400 hover:text-white font-bold text-xs cursor-pointer"
+                  className="px-4 py-2.5 rounded-sm bg-[#161618] text-slate-400 hover:text-white font-bold text-xs cursor-pointer"
                 >
                   Cancelar
                 </button>

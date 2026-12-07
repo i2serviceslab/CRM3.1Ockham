@@ -115,7 +115,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
   return (
     <div className="space-y-8 font-['Urbanist'] max-w-6xl mx-auto animate-fadeIn">
       {/* Header Banner */}
-      <div className="p-8 rounded-sm bg-gradient-to-r from-slate-950 via-slate-900 to-slate-950 border border-white/10 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
+      <div className="p-8 rounded-sm bg-gradient-to-r from-[#0b0b0c] via-[#161618] to-[#0b0b0c] border border-white/10 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-6 relative overflow-hidden">
         <div className="space-y-2 relative z-10">
           <div className="flex items-center gap-2">
             <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
@@ -157,8 +157,8 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
           onClick={() => setActiveTab('colors')}
           className={`px-5 py-2.5 rounded-full text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
             activeTab === 'colors'
-              ? 'bg-slate-800 text-white shadow-lg border border-white/20'
-              : 'bg-slate-950 text-slate-400 hover:text-white border border-white/5'
+              ? 'bg-[#222225] text-white shadow-lg border border-white/20'
+              : 'bg-[#0b0b0c] text-slate-400 hover:text-white border border-white/5'
           }`}
           style={{ borderColor: activeTab === 'colors' ? 'var(--primary-color)' : undefined }}
         >
@@ -170,8 +170,8 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
           onClick={() => setActiveTab('typography')}
           className={`px-5 py-2.5 rounded-full text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
             activeTab === 'typography'
-              ? 'bg-slate-800 text-white shadow-lg border border-white/20'
-              : 'bg-slate-950 text-slate-400 hover:text-white border border-white/5'
+              ? 'bg-[#222225] text-white shadow-lg border border-white/20'
+              : 'bg-[#0b0b0c] text-slate-400 hover:text-white border border-white/5'
           }`}
           style={{ borderColor: activeTab === 'typography' ? 'var(--primary-color)' : undefined }}
         >
@@ -183,8 +183,8 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
           onClick={() => setActiveTab('containers')}
           className={`px-5 py-2.5 rounded-full text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
             activeTab === 'containers'
-              ? 'bg-slate-800 text-white shadow-lg border border-white/20'
-              : 'bg-slate-950 text-slate-400 hover:text-white border border-white/5'
+              ? 'bg-[#222225] text-white shadow-lg border border-white/20'
+              : 'bg-[#0b0b0c] text-slate-400 hover:text-white border border-white/5'
           }`}
           style={{ borderColor: activeTab === 'containers' ? 'var(--primary-color)' : undefined }}
         >
@@ -196,8 +196,8 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
           onClick={() => setActiveTab('branding')}
           className={`px-5 py-2.5 rounded-full text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
             activeTab === 'branding'
-              ? 'bg-slate-800 text-white shadow-lg border border-white/20'
-              : 'bg-slate-950 text-slate-400 hover:text-white border border-white/5'
+              ? 'bg-[#222225] text-white shadow-lg border border-white/20'
+              : 'bg-[#0b0b0c] text-slate-400 hover:text-white border border-white/5'
           }`}
           style={{ borderColor: activeTab === 'branding' ? 'var(--primary-color)' : undefined }}
         >
@@ -209,8 +209,8 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
           onClick={() => setActiveTab('presets')}
           className={`px-5 py-2.5 rounded-full text-xs font-black transition-all flex items-center gap-2 cursor-pointer ${
             activeTab === 'presets'
-              ? 'bg-slate-800 text-white shadow-lg border border-white/20'
-              : 'bg-slate-950 text-slate-400 hover:text-white border border-white/5'
+              ? 'bg-[#222225] text-white shadow-lg border border-white/20'
+              : 'bg-[#0b0b0c] text-slate-400 hover:text-white border border-white/5'
           }`}
           style={{ borderColor: activeTab === 'presets' ? 'var(--primary-color)' : undefined }}
         >
@@ -243,7 +243,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                     type="text"
                     value={themeConfig.primaryColor}
                     onChange={(e) => updateConfigField('primaryColor', e.target.value)}
-                    className="w-full px-3 py-2 rounded-sm bg-slate-950 text-xs font-mono text-white border border-white/10"
+                    className="w-full px-3 py-2 rounded-sm bg-[#0b0b0c] text-xs font-mono text-white border border-white/10"
                   />
                 </div>
               </div>
@@ -262,7 +262,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                     type="text"
                     value={themeConfig.secondaryColor}
                     onChange={(e) => updateConfigField('secondaryColor', e.target.value)}
-                    className="w-full px-3 py-2 rounded-sm bg-slate-950 text-xs font-mono text-white border border-white/10"
+                    className="w-full px-3 py-2 rounded-sm bg-[#0b0b0c] text-xs font-mono text-white border border-white/10"
                   />
                 </div>
               </div>
@@ -281,7 +281,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                     type="text"
                     value={themeConfig.bgMain}
                     onChange={(e) => updateConfigField('bgMain', e.target.value)}
-                    className="w-full px-3 py-2 rounded-sm bg-slate-950 text-xs font-mono text-white border border-white/10"
+                    className="w-full px-3 py-2 rounded-sm bg-[#0b0b0c] text-xs font-mono text-white border border-white/10"
                   />
                 </div>
               </div>
@@ -300,7 +300,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                     type="text"
                     value={themeConfig.bgCard}
                     onChange={(e) => updateConfigField('bgCard', e.target.value)}
-                    className="w-full px-3 py-2 rounded-sm bg-slate-950 text-xs font-mono text-white border border-white/10"
+                    className="w-full px-3 py-2 rounded-sm bg-[#0b0b0c] text-xs font-mono text-white border border-white/10"
                   />
                 </div>
               </div>
@@ -319,7 +319,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                     type="text"
                     value={themeConfig.bgCardInner}
                     onChange={(e) => updateConfigField('bgCardInner', e.target.value)}
-                    className="w-full px-3 py-2 rounded-sm bg-slate-950 text-xs font-mono text-white border border-white/10"
+                    className="w-full px-3 py-2 rounded-sm bg-[#0b0b0c] text-xs font-mono text-white border border-white/10"
                   />
                 </div>
               </div>
@@ -338,7 +338,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                     type="text"
                     value={themeConfig.textColor}
                     onChange={(e) => updateConfigField('textColor', e.target.value)}
-                    className="w-full px-3 py-2 rounded-sm bg-slate-950 text-xs font-mono text-white border border-white/10"
+                    className="w-full px-3 py-2 rounded-sm bg-[#0b0b0c] text-xs font-mono text-white border border-white/10"
                   />
                 </div>
               </div>
@@ -364,7 +364,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                 <select
                   value={themeConfig.fontFamily}
                   onChange={(e) => updateConfigField('fontFamily', e.target.value)}
-                  className="w-full px-4 py-3 rounded-sm bg-slate-950 text-xs font-bold text-white border border-white/10 focus:outline-none focus:border-red-400 cursor-pointer"
+                  className="w-full px-4 py-3 rounded-sm bg-[#0b0b0c] text-xs font-bold text-white border border-white/10 focus:outline-none focus:border-red-400 cursor-pointer"
                 >
                   <option value="'Urbanist', sans-serif">Urbanist (Moderna, Geométrica)</option>
                   <option value="'Plus Jakarta Sans', sans-serif">Plus Jakarta Sans (SaaS Ejecutivo)</option>
@@ -382,7 +382,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                 <select
                   value={themeConfig.monoFontFamily}
                   onChange={(e) => updateConfigField('monoFontFamily', e.target.value)}
-                  className="w-full px-4 py-3 rounded-sm bg-slate-950 text-xs font-bold text-white border border-white/10 focus:outline-none focus:border-red-400 cursor-pointer"
+                  className="w-full px-4 py-3 rounded-sm bg-[#0b0b0c] text-xs font-bold text-white border border-white/10 focus:outline-none focus:border-red-400 cursor-pointer"
                 >
                   <option value="'JetBrains Mono', monospace">JetBrains Mono (Recomendada)</option>
                   <option value="'Fira Code', monospace">Fira Code</option>
@@ -441,7 +441,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                       className={`p-3 rounded-sm text-xs font-black border transition-all cursor-pointer ${
                         themeConfig.borderRadius === item.val
                           ? 'bg-purple-500 text-white border-purple-400 shadow-lg'
-                          : 'bg-slate-950 text-slate-400 border-white/10 hover:text-white'
+                          : 'bg-[#0b0b0c] text-slate-400 border-white/10 hover:text-white'
                       }`}
                     >
                       {item.label}
@@ -468,7 +468,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                       className={`p-3 rounded-sm text-xs font-black border transition-all cursor-pointer ${
                         themeConfig.backdropBlur === item.val
                           ? 'bg-purple-500 text-white border-purple-400 shadow-lg'
-                          : 'bg-slate-950 text-slate-400 border-white/10 hover:text-white'
+                          : 'bg-[#0b0b0c] text-slate-400 border-white/10 hover:text-white'
                       }`}
                     >
                       {item.label}
@@ -499,7 +499,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                   type="text"
                   value={brandName}
                   onChange={(e) => setBrandName(e.target.value)}
-                  className="w-full px-4 py-3 rounded-sm bg-slate-950 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
+                  className="w-full px-4 py-3 rounded-sm bg-[#0b0b0c] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-400"
                 />
               </div>
 
@@ -541,7 +541,7 @@ export const ThemeCustomizer: React.FC<ThemeCustomizerProps> = ({
                   value={brandLogo}
                   onChange={(e) => setBrandLogo(e.target.value)}
                   placeholder="https://ejemplo.com/logo.png"
-                  className="w-full px-4 py-2.5 rounded-sm bg-slate-950 border border-white/10 text-xs font-mono text-white focus:outline-none focus:border-amber-400"
+                  className="w-full px-4 py-2.5 rounded-sm bg-[#0b0b0c] border border-white/10 text-xs font-mono text-white focus:outline-none focus:border-amber-400"
                 />
               </div>
 

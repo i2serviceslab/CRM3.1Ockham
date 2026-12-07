@@ -307,9 +307,19 @@ export const Contact360View: React.FC<Contact360ViewProps> = ({
                 >
                   IR DOSSIER
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-black border border-emerald-500/30">
-                  VERIFIED
-                </span>
+                {editEmail && editPhone && !String(editPhone).toLowerCase().includes('pending') ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 text-[10px] font-black border border-emerald-500/30">
+                    VERIFIED
+                  </span>
+                ) : editEmail ? (
+                  <span className="px-2.5 py-0.5 rounded-full bg-white/10 text-neutral-200 text-[10px] font-black border border-white/20">
+                    EMAIL VERIFIED
+                  </span>
+                ) : (
+                  <span className="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-black border border-amber-500/30">
+                    INCOMPLETE
+                  </span>
+                )}
               </div>
             </div>
 
@@ -328,7 +338,7 @@ export const Contact360View: React.FC<Contact360ViewProps> = ({
                 </div>
                 <button
                   onClick={() => setShowPhotoInput(!showPhotoInput)}
-                  className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#38bdf8] text-black flex items-center justify-center shadow-md hover:scale-110 transition-transform"
+                  className="absolute bottom-0 right-0 w-5 h-5 rounded-full bg-[#FF0015] text-white flex items-center justify-center shadow-md hover:scale-110 transition-transform"
                   title="Change Profile Photo"
                 >
                   <Upload className="w-3 h-3 stroke-[3]" />
@@ -355,7 +365,7 @@ export const Contact360View: React.FC<Contact360ViewProps> = ({
                 />
                 <button
                   onClick={() => setShowPhotoInput(false)}
-                  className="px-3 py-1.5 rounded-full bg-[#38bdf8] text-black text-xs font-black"
+                  className="px-3 py-1.5 rounded-full bg-[#FF0015] text-white text-xs font-black"
                 >
                   Ok
                 </button>
@@ -528,9 +538,13 @@ export const Contact360View: React.FC<Contact360ViewProps> = ({
                         <span className="px-2.5 py-1 rounded-sm bg-rose-500/15 border border-rose-500/30 text-rose-300 text-[11px] font-bold">
                           Salud de Dato: {health.issues.join(' · ')}
                         </span>
-                      ) : (
+                      ) : editPhone && !/pending/i.test(editPhone) ? (
                         <span className="px-2.5 py-1 rounded-sm bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold">
                           Canales Verificados (Email &amp; Teléfono válidos)
+                        </span>
+                      ) : (
+                        <span className="px-2.5 py-1 rounded-sm bg-amber-500/15 border border-amber-500/30 text-amber-300 text-[11px] font-bold">
+                          Email Verificado · Teléfono pendiente
                         </span>
                       )}
                       {decay.decayPenalty > 0 && (
@@ -554,7 +568,15 @@ export const Contact360View: React.FC<Contact360ViewProps> = ({
 
                   <div style={{ backgroundColor: 'var(--bg-card-inner)' }} className="p-3.5 rounded-sm space-y-1">
                     <span className="text-[10px] text-slate-400 font-bold uppercase block">Location / HQ</span>
-                    <span className="font-bold text-white block truncate">{editLocation || editHeadquarters || 'Vancouver, BC, Canada'}</span>
+                    {(() => {
+                      const rawLoc = (editLocation || editHeadquarters || '').trim();
+                      const isOutreachStatus = /^(emailed|contacted|pending|n\/a|none|unspecified|-)$/i.test(rawLoc);
+                      return (
+                        <span className={`font-bold block truncate ${!rawLoc || isOutreachStatus ? 'text-slate-500' : 'text-white'}`}>
+                          {!rawLoc || isOutreachStatus ? 'Por confirmar' : rawLoc}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   <div style={{ backgroundColor: 'var(--bg-card-inner)' }} className="p-3.5 rounded-sm space-y-1">
@@ -564,9 +586,18 @@ export const Contact360View: React.FC<Contact360ViewProps> = ({
 
                   <div style={{ backgroundColor: 'var(--bg-card-inner)' }} className="p-3.5 rounded-sm space-y-1">
                     <span className="text-[10px] text-slate-400 font-bold uppercase block">Corporate Website</span>
-                    <a href={editWebsiteUrl || '#'} target="_blank" rel="noreferrer" className="font-bold text-sky-400 block truncate hover:underline">
-                      {editWebsiteUrl || 'Unspecified'}
-                    </a>
+                    {editWebsiteUrl && !/^unspecified$/i.test(editWebsiteUrl.trim()) ? (
+                      <a
+                        href={editWebsiteUrl.startsWith('http') ? editWebsiteUrl : `https://${editWebsiteUrl}`}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="font-bold text-sky-400 block truncate hover:underline"
+                      >
+                        {editWebsiteUrl}
+                      </a>
+                    ) : (
+                      <span className="font-bold text-slate-500 block truncate">No especificado</span>
+                    )}
                   </div>
                 </div>
 
@@ -575,10 +606,10 @@ export const Contact360View: React.FC<Contact360ViewProps> = ({
                     SECTOR FOCUS &amp; BACKGROUND
                   </span>
                   <p className="text-xs font-medium text-slate-300 leading-relaxed">
-                    {editInvestmentFocus || 'Copper-molybdenum porphyry exploration and development in Colombia (Mocoa).'}
+                    {(editInvestmentFocus || 'Copper-molybdenum porphyry exploration and development in Colombia (Mocoa).').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")}
                   </p>
                   <p className="text-xs text-slate-400 italic">
-                    History: {editMiningHistory || 'Strategic contact in the mining &amp; resources ecosystem.'}
+                    History: {(editMiningHistory || 'Strategic contact in the mining & resources ecosystem.').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'")}
                   </p>
                 </div>
               </div>
@@ -945,7 +976,7 @@ export const Contact360View: React.FC<Contact360ViewProps> = ({
                             }).catch(() => {});
                             alert(`Envío de "${doc.title}" registrado en la cronología de ${contact.name}.`);
                           }}
-                          className="px-3 py-1.5 rounded-full bg-slate-900 text-[#FF002C] border border-red-500/30 hover:bg-red-500 hover:text-black font-black text-[10px] uppercase transition-all cursor-pointer"
+                          className="px-3 py-1.5 rounded-full bg-[#161618] text-[#FF002C] border border-red-500/30 hover:bg-red-500 hover:text-black font-black text-[10px] uppercase transition-all cursor-pointer"
                         >
                           Registrar Envío
                         </button>

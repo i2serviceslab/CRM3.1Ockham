@@ -149,7 +149,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
       case 'TENANT_ADMIN':
         return { label: 'TENANT ADMIN', color: 'bg-purple-500/10 text-purple-400 border-purple-500/30', icon: Crown };
       case 'MANAGER':
-        return { label: 'MANAGER / IR LEAD', color: 'bg-blue-500/10 text-blue-400 border-blue-500/30', icon: Briefcase };
+        return { label: 'MANAGER / IR LEAD', color: 'bg-white/10 text-neutral-200 border-white/20', icon: Briefcase };
       default:
         return { label: 'AGENT / ANALYST', color: 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30', icon: UserCheck };
     }
@@ -158,7 +158,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
   return (
     <div className="space-y-8 animate-fadeIn">
       {/* Header Banner */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6 rounded-sm bg-gradient-to-r from-slate-900 via-slate-900/90 to-emerald-950/40 border border-emerald-500/20 shadow-2xl">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 p-6 rounded-sm bg-gradient-to-r from-[#161618] via-[#1C1B1B] to-red-950/25 border border-white/10 shadow-2xl">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-emerald-400">
             <Users className="w-6 h-6" />
@@ -209,8 +209,8 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
               onClick={() => setSelectedRole(r)}
               className={`px-4 py-2 rounded-sm text-xs font-black transition-all border ${
                 selectedRole === r
-                  ? 'bg-emerald-500 text-slate-950 border-emerald-400 shadow-md'
-                  : 'bg-slate-900 text-slate-400 border-white/10 hover:text-white'
+                  ? 'bg-[#FF0015] text-white border-[#FF0015] shadow-md'
+                  : 'bg-[#161618] text-slate-400 border-white/10 hover:text-white'
               }`}
             >
               {r.replace('_', ' ')}
@@ -233,7 +233,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
         <div style={{ backgroundColor: 'var(--bg-card)' }} className="rounded-sm border border-white/5 shadow-xl overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/60 border-b border-white/10 text-slate-400 uppercase font-black tracking-wider">
+              <thead className="bg-[#161618]/60 border-b border-white/10 text-slate-400 uppercase font-black tracking-wider">
                 <tr>
                   <th className="p-4 pl-6">User / Name</th>
                   <th className="p-4">WhatsApp Phone (OTP)</th>
@@ -250,7 +250,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
                   return (
                     <tr key={u.id} className="hover:bg-white/[0.02] transition-colors">
                       <td className="p-4 pl-6 flex items-center gap-3">
-                        <div className="w-9 h-9 rounded-full bg-slate-800 text-white font-black text-sm flex items-center justify-center border border-white/10">
+                        <div className="w-9 h-9 rounded-full bg-[#222225] text-white font-black text-sm flex items-center justify-center border border-white/10">
                           {u.name?.charAt(0) || 'U'}
                         </div>
                         <div>
@@ -330,7 +330,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
                   placeholder="e.g. Sofia Martinez"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-sm bg-slate-900 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                  className="w-full px-4 py-2.5 rounded-sm bg-[#161618] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
                 />
               </div>
 
@@ -341,7 +341,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
                   placeholder={tenantName ? `usuario@${tenantName.toLowerCase().replace(/\s+/g, '')}.com` : "usuario@empresa.com"}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-sm bg-slate-900 border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                  className="w-full px-4 py-2.5 rounded-sm bg-[#161618] border border-white/10 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
                 />
               </div>
 
@@ -352,7 +352,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
                   placeholder="+57 300 000 0000"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-sm bg-slate-900 border border-white/10 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
+                  className="w-full px-4 py-2.5 rounded-sm bg-[#161618] border border-white/10 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400"
                 />
               </div>
 
@@ -361,7 +361,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
                 <select
                   value={role}
                   onChange={(e) => setRole(e.target.value)}
-                  className="w-full px-4 py-2.5 rounded-sm bg-slate-900 border border-white/10 text-xs text-white focus:outline-none focus:border-emerald-400"
+                  className="w-full px-4 py-2.5 rounded-sm bg-[#161618] border border-white/10 text-xs text-white focus:outline-none focus:border-emerald-400"
                 >
                   <option value="AGENT">AGENT / ANALYST (Standard CRM Access)</option>
                   <option value="MANAGER">MANAGER / IR LEAD (Full Pipeline & Team Scope)</option>
@@ -374,7 +374,7 @@ export default function UserRoleManager({ currentTenantId, tenantName }: UserRol
                 <button
                   type="button"
                   onClick={() => setShowAddModal(false)}
-                  className="px-4 py-2.5 rounded-sm bg-slate-800 text-slate-300 text-xs font-bold hover:bg-slate-700 transition-colors"
+                  className="px-4 py-2.5 rounded-sm bg-[#222225] text-slate-300 text-xs font-bold hover:bg-[#2e2e32] transition-colors"
                 >
                   Cancel
                 </button>

@@ -60,11 +60,12 @@ export async function POST(request: Request) {
           let solutionDraft = `Recibido mensaje de ${senderName}: "${rawText}".`;
 
           const geminiKey = process.env.GEMINI_API_KEY;
+          let learnedSummary = '';
           if (geminiKey) {
             const genAI = new GoogleGenerativeAI(geminiKey);
             const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-            const prompt = `Eres Olimpo, el asistente ejecutivo de Nelson Carvajal en Copper Giant Resources Corp.
-Analiza este mensaje de Slack enviado por "${senderName}":
+            const prompt = `Eres Olimpo, el asistente de aprendizaje silencioso e inteligencia de Nelson Carvajal en Copper Giant Resources Corp.
+Analiza este mensaje de Slack enviado por "${senderName}" en modo escucha/aprendizaje:
 "${rawText}"
 
 Contexto CRM: ${contactCount} contactos.
@@ -72,9 +73,11 @@ ${factsBlock}
 
 Devuelve SOLO JSON válido con esta estructura exacta:
 {
+  "hasMethodOrKnowledge": true/false,
+  "learnedSummary": "resumen conciso de la regla, método, proceso, KPI o dato aprendido (vacío si es solo saludo o charla trivial)",
   "isTaskOrNeedsNelson": true/false,
-  "taskTitle": "título corto y accionable de la tarea o solicitud (máx 100 chars)",
-  "solutionAndReply": "explicación breve de cómo resolverlo + borrador de respuesta lista para usar"
+  "taskTitle": "título corto y accionable si requiere acción de Nelson o del equipo Copper Giant (máx 100 chars)",
+  "solutionAndReply": "explicación breve + borrador de respuesta si aplica"
 }`;
             const result = await model.generateContent(prompt);
             const txt = result.response.text() || '';
@@ -85,10 +88,24 @@ Devuelve SOLO JSON válido con esta estructura exacta:
                 if (typeof parsed.isTaskOrNeedsNelson === 'boolean') {
                   isTaskOrRequest = parsed.isTaskOrNeedsNelson || isMention || isDirectMsg;
                 }
+                if (parsed.learnedSummary) learnedSummary = String(parsed.learnedSummary).slice(0, 600);
                 if (parsed.taskTitle) taskTitle = String(parsed.taskTitle).slice(0, 140);
                 if (parsed.solutionAndReply) solutionDraft = String(parsed.solutionAndReply);
               } catch {}
             }
+          }
+
+          // Persist silent learning from Slack into SystemAuditLog (never posts to channel)
+          if (learnedSummary) {
+            await prisma.systemAuditLog
+              .create({
+                data: {
+                  action: 'SLACK_METHOD_LEARNED',
+                  description: `[${senderName}] ${learnedSummary}`,
+                  metadata: JSON.stringify({ channel: String(event.channel || ''), ts: event.ts, senderName, rawPreview: rawText.slice(0, 300) }),
+                },
+              })
+              .catch(() => {});
           }
 
           // Create CRM Task when someone assigns a task or requests action

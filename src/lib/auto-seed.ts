@@ -107,24 +107,24 @@ export async function ensurePersistentData() {
     }
 
     // 3. Ensure WhatsApp Session is Connected via Olimpo
-    const session = await prisma.whatsAppSession.findFirst({
-      where: { instanceName: 'olimpus' },
-    });
-
-    if (!session) {
-      try {
-        await prisma.whatsAppSession.create({
-          data: {
-            tenantId,
-            instanceName: 'olimpus',
-            status: 'CONNECTED',
-            phoneNumber: '+573207116676',
-            qrCode: null,
-          },
-        });
-      } catch (e) {
-        // Ignored if created concurrently
-      }
+    try {
+      await prisma.whatsAppSession.upsert({
+        where: { tenantId },
+        update: {
+          instanceName: 'olimpus',
+          status: 'CONNECTED',
+          phoneNumber: '+573207116676',
+        },
+        create: {
+          tenantId,
+          instanceName: 'olimpus',
+          status: 'CONNECTED',
+          phoneNumber: '+573207116676',
+          qrCode: null,
+        },
+      });
+    } catch (e) {
+      // Ignored if concurrent
     }
 
     // 4. Ensure Full WhatsApp Whitelist

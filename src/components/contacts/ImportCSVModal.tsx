@@ -144,7 +144,7 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-900 text-slate-400 hover:text-white flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-full bg-[#161618] text-slate-400 hover:text-white flex items-center justify-center transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -153,7 +153,7 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
         {/* Content Body */}
         <div className="space-y-5 overflow-y-auto flex-1 pr-1">
           {/* Sample Download Banner */}
-          <div className="p-4 rounded-sm bg-slate-900/80 border border-white/5 flex items-center justify-between gap-4">
+          <div className="p-4 rounded-sm bg-[#161618]/80 border border-white/5 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <FileText className="w-5 h-5 text-slate-400 shrink-0" />
               <div>
@@ -163,7 +163,7 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
             </div>
             <button
               onClick={downloadSampleCSV}
-              className="px-3 py-1.5 rounded-sm bg-slate-800 hover:bg-slate-700 text-[#FF002C] text-xs font-black flex items-center gap-1.5 transition-all shrink-0 border border-red-500/20"
+              className="px-3 py-1.5 rounded-sm bg-[#222225] hover:bg-[#2e2e32] text-[#FF002C] text-xs font-black flex items-center gap-1.5 transition-all shrink-0 border border-red-500/20"
             >
               <Download className="w-3.5 h-3.5" />
               <span>Plantilla CSV</span>
@@ -172,7 +172,7 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
 
           {/* Upload Drop Zone */}
           {!resultStats && (
-            <div className="relative border-2 border-dashed border-white/10 hover:border-red-500/50 rounded-sm p-8 text-center bg-slate-900/40 transition-colors">
+            <div className="relative border-2 border-dashed border-white/10 hover:border-red-500/50 rounded-sm p-8 text-center bg-[#161618]/40 transition-colors">
               <input
                 type="file"
                 accept=".csv"
@@ -180,7 +180,7 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
                 className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
               />
               <div className="space-y-3 pointer-events-none">
-                <div className="w-12 h-12 rounded-full bg-slate-800 mx-auto flex items-center justify-center text-slate-400">
+                <div className="w-12 h-12 rounded-full bg-[#222225] mx-auto flex items-center justify-center text-slate-400">
                   <Upload className="w-6 h-6" />
                 </div>
                 <div>
@@ -211,10 +211,10 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
                 </span>
               </div>
 
-              <div className="max-h-48 overflow-auto border border-white/10 rounded-sm bg-slate-950">
+              <div className="max-h-48 overflow-auto border border-white/10 rounded-sm bg-[#0b0b0c]">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-white/10 bg-slate-900 text-slate-400 font-bold uppercase text-[10px]">
+                    <tr className="border-b border-white/10 bg-[#161618] text-slate-400 font-bold uppercase text-[10px]">
                       <th className="p-3">Nombre</th>
                       <th className="p-3">Empresa</th>
                       <th className="p-3">Email / Teléfono</th>
@@ -223,12 +223,12 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
                   </thead>
                   <tbody className="divide-y divide-white/5 text-slate-300">
                     {parsedContacts.slice(0, 5).map((row, idx) => (
-                      <tr key={idx} className="hover:bg-slate-900/50">
+                      <tr key={idx} className="hover:bg-[#161618]/50">
                         <td className="p-3 font-bold text-white">{row.Nombre || row.name || 'Sin Nombre'}</td>
                         <td className="p-3">{row.Empresa || row.company || '-'}</td>
                         <td className="p-3 font-mono">{row.Email || row.email || row.Telefono || row.phone || '-'}</td>
                         <td className="p-3">
-                          <span className="px-2 py-0.5 rounded-full bg-slate-800 text-[10px] font-bold text-slate-300">
+                          <span className="px-2 py-0.5 rounded-full bg-[#222225] text-[10px] font-bold text-slate-300">
                             {row.Etapa || row.stage || 'Lead Prospect'}
                           </span>
                         </td>
@@ -257,15 +257,15 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
               </div>
 
               <div className="grid grid-cols-3 gap-3 pt-2">
-                <div className="p-3 rounded-sm bg-slate-900/80 border border-white/5">
+                <div className="p-3 rounded-sm bg-[#161618]/80 border border-white/5">
                   <span className="text-[10px] text-slate-400 font-bold block uppercase">Creados</span>
                   <span className="text-xl font-black text-[#FF002C] font-mono">{resultStats.countCreated}</span>
                 </div>
-                <div className="p-3 rounded-sm bg-slate-900/80 border border-white/5">
+                <div className="p-3 rounded-sm bg-[#161618]/80 border border-white/5">
                   <span className="text-[10px] text-slate-400 font-bold block uppercase">Actualizados</span>
                   <span className="text-xl font-black text-amber-400 font-mono">{resultStats.countUpdated}</span>
                 </div>
-                <div className="p-3 rounded-sm bg-slate-900/80 border border-white/5">
+                <div className="p-3 rounded-sm bg-[#161618]/80 border border-white/5">
                   <span className="text-[10px] text-slate-400 font-bold block uppercase">Omitidos</span>
                   <span className="text-xl font-black text-slate-400 font-mono">{resultStats.countSkipped}</span>
                 </div>
@@ -278,7 +278,7 @@ export const ImportCSVModal: React.FC<ImportCSVModalProps> = ({
         <div className="flex items-center justify-end gap-3 pt-4 border-t border-white/10 shrink-0">
           <button
             onClick={onClose}
-            className="px-5 py-2.5 rounded-sm bg-slate-900 text-slate-300 hover:text-white text-xs font-bold transition-all"
+            className="px-5 py-2.5 rounded-sm bg-[#161618] text-slate-300 hover:text-white text-xs font-bold transition-all"
           >
             {resultStats ? 'Cerrar' : 'Cancelar'}
           </button>

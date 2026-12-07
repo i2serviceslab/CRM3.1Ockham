@@ -55,9 +55,15 @@ export async function GET() {
     const seenPairs = new Set<string>();
     const duplicates: Array<{ reason: string; key: string; contacts: typeof contacts }> = [];
 
-    const collect = (map: Map<string, typeof contacts>, reason: string) => {
+    const collect = (map: Map<string, typeof contacts>, reason: string, requireNameOrCompanyMatch = false) => {
       for (const [key, list] of map.entries()) {
         if (list.length < 2) continue;
+        if (requireNameOrCompanyMatch) {
+          // Avoid false positives on corporate switchboards: require matching first/last token OR matching non-empty company
+          const firstTokens = new Set(list.map((x) => (x.name || '').trim().toLowerCase().split(/\s+/)[0]).filter(Boolean));
+          const companies = new Set(list.map((x) => (x.company || '').trim().toLowerCase()).filter(Boolean));
+          if (firstTokens.size === list.length && companies.size !== 1) continue;
+        }
         const pairSig = list
           .map((x) => x.id)
           .sort()
@@ -69,7 +75,7 @@ export async function GET() {
     };
 
     collect(emailGroups, 'Mismo Email');
-    collect(phoneGroups, 'Mismo Teléfono / WhatsApp');
+    collect(phoneGroups, 'Mismo Teléfono / WhatsApp', true);
     collect(nameGroups, 'Mismo Nombre y Empresa');
 
     return NextResponse.json({

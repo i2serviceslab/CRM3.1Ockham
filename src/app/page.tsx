@@ -35,6 +35,7 @@ const DuplicateMergeModal = dynamic(() => import('@/components/contacts/Duplicat
 const CommandPalette = dynamic(() => import('@/components/ui/CommandPalette').then(m => m.CommandPalette), { ssr: false });
 const MediaDriveManager = dynamic(() => import('@/components/drive/MediaDriveManager').then(m => m.MediaDriveManager), { ssr: false });
 const HermesAgentStudio = dynamic(() => import('@/components/hermes/HermesAgentStudio').then(m => m.HermesAgentStudio), { ssr: false });
+const GhlDashboard = dynamic(() => import('@/components/ghl/GhlDashboard'), { ssr: false });
 
 import {
   Plus,
@@ -101,6 +102,7 @@ export default function Home() {
   const [totalContacts, setTotalContacts] = useState<number>(0);
   const [loading, setLoading] = useState(true);
   const [showDuplicateModal, setShowDuplicateModal] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [smartLists, setSmartLists] = useState<Array<{ id: string; name: string; searchTerm: string; selectedType: string; selectedStage: string; selectedSource: string }>>([]);
   const [visibleLimit, setVisibleLimit] = useState<number>(60);
 
@@ -130,15 +132,17 @@ export default function Home() {
   const [upcomingEvents, setUpcomingEvents] = useState<any[]>([]);
 
   useEffect(() => {
+    if (!user) return;
     fetch('/api/calendar/events')
       .then((r) => r.json())
       .then((data) => {
         if (data.success) setUpcomingEvents((data.events || []).slice(0, 3));
       })
       .catch(() => {});
-  }, []);
+  }, [user]);
 
   useEffect(() => {
+    if (!user) return;
     const delay = searchTerm ? 250 : 0;
     const debounceTimer = setTimeout(() => {
       fetchContacts();
@@ -153,7 +157,7 @@ export default function Home() {
       clearTimeout(debounceTimer);
       clearInterval(syncInterval);
     };
-  }, [searchTerm, selectedType, selectedStage, selectedSource]);
+  }, [user, searchTerm, selectedType, selectedStage, selectedSource]);
 
   const fetchContacts = async (silent = false) => {
     if (!silent) setLoading(true);
@@ -256,20 +260,25 @@ export default function Home() {
   return (
     <div
       style={{ backgroundColor: 'var(--bg-main)' }}
-      className="min-h-screen text-slate-100 flex relative font-['Urbanist'] tracking-tight selection:bg-[#38bdf8] selection:text-zinc-950 transition-colors duration-200"
+      className="min-h-screen text-slate-100 flex relative font-['Urbanist'] tracking-tight selection:bg-[#FF0015] selection:text-white transition-colors duration-200"
     >
-      {/* Fixed Left Sidebar Menu */}
+      {/* Left Sidebar Menu (Drawer on <lg, fixed on lg+) */}
       <Sidebar
         activeTab={activeTab}
-        setActiveTab={setActiveTab}
-        contactCount={contacts.length}
+        setActiveTab={(t) => {
+          setActiveTab(t);
+          setMobileMenuOpen(false);
+        }}
+        contactCount={totalContacts || contacts.length}
         onLogout={handleLogout}
         brandName={brandName}
         brandLogo={brandLogo}
+        isOpen={mobileMenuOpen}
+        onClose={() => setMobileMenuOpen(false)}
       />
 
       {/* Right Column Workspace */}
-      <div className="flex-1 ml-64 w-[calc(100%-16rem)] flex flex-col min-h-screen relative z-10">
+      <div className="flex-1 lg:ml-64 w-full lg:w-[calc(100%-16rem)] flex flex-col min-h-screen relative z-10">
         {/* Top Header Navbar */}
         <Navbar
           user={user}
@@ -280,9 +289,10 @@ export default function Home() {
           onOpenVideoCall={() => setShowVideoModal(true)}
           onOpenAgenda={() => setShowAgendaModal(true)}
           onOpenLogin={() => setShowOtpLoginModal(true)}
+          onToggleSidebar={() => setMobileMenuOpen((v) => !v)}
           searchTerm={searchTerm}
           setSearchTerm={setSearchTerm}
-          totalContacts={contacts.length}
+          totalContacts={totalContacts || contacts.length}
           upcomingEvents={upcomingEvents}
         />
 
@@ -331,7 +341,7 @@ export default function Home() {
                 {/* Left Workspace Title & Stats Summary (Connected to var(--bg-card)) */}
                 <ConcaveCard
                   bgColor="var(--bg-card)"
-                  notchWidth={460}
+                  notchWidth={520}
                   notchHeight={52}
                   className="lg:col-span-2 shadow-2xl flex flex-col justify-between"
                   actionButton={
@@ -339,14 +349,15 @@ export default function Home() {
                       <button
                         onClick={() => setShowDuplicateModal(true)}
                         title="Detectar y fusionar contactos duplicados"
-                        className="px-3 py-1.5 rounded-full bg-slate-900/90 border border-white/10 text-slate-300 text-xs font-black flex items-center gap-1.5 hover:bg-slate-800 hover:text-white transition-all shadow-md cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-[#161618]/90 border border-white/10 text-slate-300 text-xs font-black flex items-center gap-1.5 hover:bg-[#222225] hover:text-white transition-all shadow-md cursor-pointer"
                       >
+                        <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
                         <span className="hidden sm:inline">Duplicados</span>
                       </button>
                       <button
                         onClick={() => setShowImportModal(true)}
                         title="Importar Contactos desde CSV"
-                        className="px-3 py-1.5 rounded-full bg-slate-900/90 border border-white/10 text-slate-300 text-xs font-black flex items-center gap-1.5 hover:bg-slate-800 hover:text-white transition-all shadow-md cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-[#161618]/90 border border-white/10 text-slate-300 text-xs font-black flex items-center gap-1.5 hover:bg-[#222225] hover:text-white transition-all shadow-md cursor-pointer"
                       >
                         <Upload className="w-3.5 h-3.5 text-emerald-400" />
                         <span className="hidden sm:inline">Importar CSV</span>
@@ -354,7 +365,7 @@ export default function Home() {
                       <button
                         onClick={handleExportCSV}
                         title="Exportar Contactos a CSV"
-                        className="px-3 py-1.5 rounded-full bg-slate-900/90 border border-white/10 text-slate-300 text-xs font-black flex items-center gap-1.5 hover:bg-slate-800 hover:text-white transition-all shadow-md cursor-pointer"
+                        className="px-3 py-1.5 rounded-full bg-[#161618]/90 border border-white/10 text-slate-300 text-xs font-black flex items-center gap-1.5 hover:bg-[#222225] hover:text-white transition-all shadow-md cursor-pointer"
                       >
                         <Download className="w-3.5 h-3.5 text-[#FF002C]" />
                         <span className="hidden sm:inline">Exportar CSV</span>
@@ -370,7 +381,7 @@ export default function Home() {
                   }
                 >
                   <div>
-                    <div className="flex items-center justify-between flex-wrap gap-4 pr-4 md:pr-[380px]">
+                    <div className="flex items-center justify-between flex-wrap gap-4 pt-12 2xl:pt-0 2xl:pr-[530px]">
                       <div>
                         <div className="flex items-center gap-3 sm:gap-4 flex-wrap">
                           <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight">Espacio de Trabajo CRM</h1>
@@ -378,7 +389,7 @@ export default function Home() {
                             style={{ backgroundColor: 'var(--primary-color)', color: '#FFFFFF' }}
                             className="px-3 py-0.5 rounded-full font-bold text-xs shadow-md font-mono"
                           >
-                            {contacts.length} Leads
+                            {(totalContacts || contacts.length).toLocaleString('en-US')} Leads
                           </span>
                         </div>
                         <p className="text-xs text-neutral-300 mt-1 font-medium leading-relaxed">
@@ -420,7 +431,7 @@ export default function Home() {
                       style={{ backgroundColor: 'var(--bg-card)' }}
                       className="px-2.5 py-0.5 rounded-full text-slate-400 font-mono text-xs font-bold"
                     >
-                      {totalContacts || contacts.length} Leads
+                      {(totalContacts || contacts.length).toLocaleString('en-US')} Leads
                     </span>
 
                     {/* View Mode Switcher Toolbar */}
@@ -458,39 +469,39 @@ export default function Home() {
                   {/* Filter Controls: Stage, Source & Interest Pills */}
                   <div className="flex items-center gap-3 overflow-x-auto pb-1 flex-wrap">
                     {/* Stage Filter */}
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 border border-white/10 text-xs">
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#161618] border border-white/10 text-xs">
                       <span className="text-[10px] font-black uppercase text-slate-400">Etapa:</span>
                       <select
                         value={selectedStage}
                         onChange={(e) => setSelectedStage(e.target.value)}
                         className="bg-transparent text-white font-bold text-xs focus:outline-none cursor-pointer"
                       >
-                        <option value="ALL" className="bg-slate-900 text-white">Todas las Etapas</option>
-                        <option value="First Contact" className="bg-slate-900 text-white">Primer Contacto</option>
-                        <option value="Deck Sent" className="bg-slate-900 text-white">Presentación Enviada</option>
-                        <option value="Meeting Scheduled" className="bg-slate-900 text-white">Reunión Agendada</option>
-                        <option value="Follow-up Pending" className="bg-slate-900 text-white">Seguimiento Pendiente</option>
-                        <option value="Interested - early" className="bg-slate-900 text-white">Interested - early</option>
-                        <option value="Interested - considering" className="bg-slate-900 text-white">Interested - considering</option>
-                        <option value="Interested - committed" className="bg-slate-900 text-white">Interested - committed</option>
-                        <option value="Keep in Touch" className="bg-slate-900 text-white">Mantener Contacto</option>
+                        <option value="ALL" className="bg-[#161618] text-white">Todas las Etapas</option>
+                        <option value="First Contact" className="bg-[#161618] text-white">Primer Contacto</option>
+                        <option value="Deck Sent" className="bg-[#161618] text-white">Presentación Enviada</option>
+                        <option value="Meeting Scheduled" className="bg-[#161618] text-white">Reunión Agendada</option>
+                        <option value="Follow-up Pending" className="bg-[#161618] text-white">Seguimiento Pendiente</option>
+                        <option value="Interested - early" className="bg-[#161618] text-white">Interested - early</option>
+                        <option value="Interested - considering" className="bg-[#161618] text-white">Interested - considering</option>
+                        <option value="Interested - committed" className="bg-[#161618] text-white">Interested - committed</option>
+                        <option value="Keep in Touch" className="bg-[#161618] text-white">Mantener Contacto</option>
                       </select>
                     </div>
 
                     {/* Source Filter */}
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-slate-900 border border-white/10 text-xs">
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#161618] border border-white/10 text-xs">
                       <span className="text-[10px] font-black uppercase text-slate-400">Fuente:</span>
                       <select
                         value={selectedSource}
                         onChange={(e) => setSelectedSource(e.target.value)}
                         className="bg-transparent text-white font-bold text-xs focus:outline-none cursor-pointer"
                       >
-                        <option value="ALL" className="bg-slate-900 text-white">Todas las Fuentes</option>
-                        <option value="Networking" className="bg-slate-900 text-white">Networking</option>
-                        <option value="Card Scan" className="bg-slate-900 text-white">Escáner Tarjeta</option>
-                        <option value="Form" className="bg-slate-900 text-white">Formulario</option>
-                        <option value="Import" className="bg-slate-900 text-white">Importación</option>
-                        <option value="WhatsApp" className="bg-slate-900 text-white">WhatsApp</option>
+                        <option value="ALL" className="bg-[#161618] text-white">Todas las Fuentes</option>
+                        <option value="Networking" className="bg-[#161618] text-white">Networking</option>
+                        <option value="Card Scan" className="bg-[#161618] text-white">Escáner Tarjeta</option>
+                        <option value="Form" className="bg-[#161618] text-white">Formulario</option>
+                        <option value="Import" className="bg-[#161618] text-white">Importación</option>
+                        <option value="WhatsApp" className="bg-[#161618] text-white">WhatsApp</option>
                       </select>
                     </div>
 
@@ -875,7 +886,7 @@ export default function Home() {
                         <div>
                           <div className="flex items-center justify-between mb-3 pr-12">
                             <div className="flex items-center gap-2.5">
-                              <div className="w-9 h-9 rounded-full bg-slate-800 border-2 border-white/20 flex items-center justify-center text-xs font-bold text-white">
+                              <div className="w-9 h-9 rounded-full bg-[#222225] border-2 border-white/20 flex items-center justify-center text-xs font-bold text-white">
                                 {evt.contactName ? evt.contactName.charAt(0) : 'U'}
                               </div>
                               <div>
@@ -944,6 +955,12 @@ export default function Home() {
 
           {activeTab === 'whatsapp' && (
             <WhatsAppManager />
+          )}
+
+          {activeTab === 'ghl' && (
+            <ErrorBoundary>
+              <GhlDashboard />
+            </ErrorBoundary>
           )}
 
           {activeTab === 'workflows' && (
@@ -1050,14 +1067,14 @@ export default function Home() {
                 <Calendar style={{ color: 'var(--primary-color)' }} className="w-4 h-4" />
                 <span>Real Calendar & iCal Feed Sync</span>
               </h3>
-              <button onClick={() => setShowAgendaModal(false)} className="w-8 h-8 rounded-full text-slate-400 hover:text-white flex items-center justify-center bg-slate-800">
+              <button onClick={() => setShowAgendaModal(false)} className="w-8 h-8 rounded-full text-slate-400 hover:text-white flex items-center justify-center bg-[#222225]">
                 ✕
               </button>
             </div>
 
             <div className="space-y-4">
               {/* iCal Feed Import Section */}
-              <div className="p-4 rounded-sm bg-slate-900 border border-white/10 space-y-2">
+              <div className="p-4 rounded-sm bg-[#161618] border border-white/10 space-y-2">
                 <div className="text-xs font-black text-amber-400 uppercase tracking-wider">Sync External Calendar (Google / Outlook / Apple)</div>
                 <p className="text-[11px] text-slate-400">
                   Paste your shared <strong>iCal (.ics) feed URL</strong> to automatically sync your meetings to this CRM.
@@ -1068,7 +1085,7 @@ export default function Home() {
                     value={icalUrl}
                     onChange={(e) => setIcalUrl(e.target.value)}
                     placeholder="https://calendar.google.com/calendar/ical/.../basic.ics"
-                    className="flex-1 px-3 py-2 rounded-sm bg-slate-950 border border-white/10 text-xs text-white font-mono placeholder-slate-600"
+                    className="flex-1 px-3 py-2 rounded-sm bg-[#0b0b0c] border border-white/10 text-xs text-white font-mono placeholder-slate-600"
                   />
                   <button
                     onClick={async () => {
@@ -1095,14 +1112,14 @@ export default function Home() {
               </div>
 
               {/* 1-Click Meeting Scheduling */}
-              <div className="p-4 rounded-sm bg-slate-900 border border-white/10 space-y-3">
-                <div className="text-xs font-black text-blue-400 uppercase tracking-wider">1-Click Instant Calendar Invite Generator</div>
+              <div className="p-4 rounded-sm bg-[#161618] border border-white/10 space-y-3">
+                <div className="text-xs font-black text-[#FF0015] uppercase tracking-wider">1-Click Instant Calendar Invite Generator</div>
                 <div className="space-y-2">
                   <input
                     type="text"
                     id="evt-title-input"
                     placeholder="Meeting Title (e.g. Mocoa Project Investor Review)"
-                    className="w-full px-3 py-2 rounded-sm bg-slate-950 border border-white/10 text-xs text-white"
+                    className="w-full px-3 py-2 rounded-sm bg-[#0b0b0c] border border-white/10 text-xs text-white"
                   />
                   <div className="flex gap-2">
                     <button
@@ -1122,7 +1139,7 @@ export default function Home() {
                           window.open(data.syncLinks.googleUrl, '_blank');
                         }
                       }}
-                      className="flex-1 py-2 rounded-sm bg-blue-500/20 text-blue-400 text-xs font-bold border border-blue-500/30 hover:bg-blue-500/30"
+                      className="flex-1 py-2 rounded-sm bg-[#FF0015]/15 text-white text-xs font-bold border border-[#FF0015]/40 hover:bg-[#FF0015]/25"
                     >
                       Sync to Google Calendar
                     </button>
@@ -1143,7 +1160,7 @@ export default function Home() {
                           window.open(data.syncLinks.outlookUrl, '_blank');
                         }
                       }}
-                      className="flex-1 py-2 rounded-sm bg-sky-500/20 text-sky-400 text-xs font-bold border border-sky-500/30 hover:bg-sky-500/30"
+                      className="flex-1 py-2 rounded-sm bg-white/5 text-neutral-200 text-xs font-bold border border-white/15 hover:bg-white/10"
                     >
                       Sync to Outlook Web
                     </button>

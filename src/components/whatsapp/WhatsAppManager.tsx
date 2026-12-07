@@ -565,7 +565,7 @@ export const WhatsAppManager: React.FC<WhatsAppManagerProps> = ({ tenantId, tena
                 </span>
               </h3>
               <p className="text-xs text-slate-300">
-                Escribe cualquier mensaje como usuario autorizado ({pairingPhone}) y mira la respuesta oficial del Bot con comandos NLP en tiempo real.
+                Escribe cualquier mensaje como usuario autorizado {pairingPhone ? `(${pairingPhone})` : '(admin)'} y mira la respuesta oficial del Bot con comandos NLP en tiempo real.
               </p>
             </div>
           </div>
@@ -600,7 +600,7 @@ export const WhatsAppManager: React.FC<WhatsAppManagerProps> = ({ tenantId, tena
               <div
                 className={`p-3.5 rounded-sm max-w-[85%] text-xs leading-relaxed whitespace-pre-wrap ${
                   msg.isBot
-                    ? 'bg-slate-800 text-slate-100 border border-white/10 rounded-tl-none shadow-md font-mono'
+                    ? 'bg-[#222225] text-slate-100 border border-white/10 rounded-tl-none shadow-md font-mono'
                     : 'bg-emerald-600 text-white rounded-tr-none font-medium shadow-md'
                 }`}
               >

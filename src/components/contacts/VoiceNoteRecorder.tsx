@@ -198,7 +198,7 @@ export const VoiceNoteRecorder: React.FC<VoiceNoteRecorderProps> = ({ contacts, 
                 value={transcript}
                 onChange={(e) => setTranscript(e.target.value)}
                 placeholder="Haz clic en 'Extraer Puntos Clave con IA' o escribe los puntos de la llamada..."
-                className="w-full p-3.5 bg-slate-950 border border-white/10 rounded-sm text-xs text-white placeholder-slate-600 focus:outline-none focus:border-red-400 leading-relaxed font-mono"
+                className="w-full p-3.5 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white placeholder-slate-600 focus:outline-none focus:border-red-400 leading-relaxed font-mono"
               />
             </div>
             <button

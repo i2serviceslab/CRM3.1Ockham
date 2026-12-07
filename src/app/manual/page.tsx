@@ -48,7 +48,7 @@ export default function ManualPage() {
         }
       `}</style>
 
-      <div className="max-w-4xl mx-auto bg-[#0f172a] border border-white/10 rounded-sm p-6 md:p-12 shadow-2xl printable-card space-y-8">
+      <div className="max-w-4xl mx-auto bg-[#111113] border border-white/10 rounded-sm p-6 md:p-12 shadow-2xl printable-card space-y-8">
         
         {/* Floating Actions Header */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6 no-print">
@@ -109,7 +109,7 @@ export default function ManualPage() {
           </p>
           
           {/* Screenshot 7: Sidebar & Branding */}
-          <div className="rounded-sm overflow-hidden border border-white/10 bg-slate-900/60 p-2">
+          <div className="rounded-sm overflow-hidden border border-white/10 bg-[#161618]/60 p-2">
             <img src="/manual_images/07_sidebar_branding.png" alt="Barra Lateral e Identidad Copper Giant Silver" className="w-full h-auto rounded-sm" />
             <p className="text-[11px] text-center text-slate-400 mt-2 italic font-mono">
               Figura 1: Barra lateral de navegación con el widget Powered by i2 y accesos principales.
@@ -127,7 +127,7 @@ export default function ManualPage() {
           </p>
 
           {/* Screenshot 1: Directory */}
-          <div className="rounded-sm overflow-hidden border border-white/10 bg-slate-900/60 p-2">
+          <div className="rounded-sm overflow-hidden border border-white/10 bg-[#161618]/60 p-2">
             <img src="/manual_images/01_directorio_360.png" alt="Directorio General de Inversionistas" className="w-full h-auto rounded-sm" />
             <p className="text-[11px] text-center text-slate-400 mt-2 italic font-mono">
               Figura 2: Directorio principal con tarjetas de inversionistas, etiquetas y medidores de interés.
@@ -140,7 +140,7 @@ export default function ManualPage() {
           </p>
 
           {/* Screenshot 2: 360 Dossier */}
-          <div className="rounded-sm overflow-hidden border border-white/10 bg-slate-900/60 p-2">
+          <div className="rounded-sm overflow-hidden border border-white/10 bg-[#161618]/60 p-2">
             <img src="/manual_images/02_expediente_360.png" alt="Expediente 360° del Inversionista" className="w-full h-auto rounded-sm" />
             <p className="text-[11px] text-center text-slate-400 mt-2 italic font-mono">
               Figura 3: Expediente 360° con pestañas de Resumen, Historial, Relaciones, Búsqueda IA e Ensayes Mineros.
@@ -158,7 +158,7 @@ export default function ManualPage() {
           </p>
 
           {/* Screenshot 3: Kanban */}
-          <div className="rounded-sm overflow-hidden border border-white/10 bg-slate-900/60 p-2">
+          <div className="rounded-sm overflow-hidden border border-white/10 bg-[#161618]/60 p-2">
             <img src="/manual_images/03_embudo_kanban.png" alt="Tablero Kanban de Seguimiento" className="w-full h-auto rounded-sm" />
             <p className="text-[11px] text-center text-slate-400 mt-2 italic font-mono">
               Figura 4: Tablero Kanban interactivo y módulo superior de Tareas & Alertas Programadas.
@@ -176,7 +176,7 @@ export default function ManualPage() {
           </p>
 
           {/* Screenshot 4: Interactive Graph */}
-          <div className="rounded-sm overflow-hidden border border-white/10 bg-slate-900/60 p-2">
+          <div className="rounded-sm overflow-hidden border border-white/10 bg-[#161618]/60 p-2">
             <img src="/manual_images/04_grafo_interactivo.png" alt="Grafo Interactivo de Conexiones" className="w-full h-auto rounded-sm" />
             <p className="text-[11px] text-center text-slate-400 mt-2 italic font-mono">
               Figura 5: Malla física interactiva de conexiones entre inversionistas y panel de inspección.
@@ -194,7 +194,7 @@ export default function ManualPage() {
           </p>
 
           {/* Screenshot 5: Social Media */}
-          <div className="rounded-sm overflow-hidden border border-white/10 bg-slate-900/60 p-2">
+          <div className="rounded-sm overflow-hidden border border-white/10 bg-[#161618]/60 p-2">
             <img src="/manual_images/05_redes_sociales_ia.png" alt="Calendario Editorial y Estudio de IA" className="w-full h-auto rounded-sm" />
             <p className="text-[11px] text-center text-slate-400 mt-2 italic font-mono">
               Figura 6: Programador mensual de noticias corporativas y creador de contenidos con Inteligencia Artificial.
@@ -212,7 +212,7 @@ export default function ManualPage() {
           </p>
 
           {/* Screenshot 6: WhatsApp Center */}
-          <div className="rounded-sm overflow-hidden border border-white/10 bg-slate-900/60 p-2">
+          <div className="rounded-sm overflow-hidden border border-white/10 bg-[#161618]/60 p-2">
             <img src="/manual_images/06_centro_whatsapp.png" alt="Centro de WhatsApp y Simulación" className="w-full h-auto rounded-sm" />
             <p className="text-[11px] text-center text-slate-400 mt-2 italic font-mono">
               Figura 7: Centro de administración de WhatsApp, lista autorizada y consola de comandos.
@@ -227,7 +227,7 @@ export default function ManualPage() {
 
           <div className="overflow-x-auto pt-2">
             <table className="w-full text-xs text-left border border-white/10 rounded-sm overflow-hidden">
-              <thead className="bg-slate-800 text-white font-bold">
+              <thead className="bg-[#222225] text-white font-bold">
                 <tr>
                   <th className="p-3 border-b border-white/10">Comando</th>
                   <th className="p-3 border-b border-white/10">¿Qué hace?</th>
@@ -238,32 +238,32 @@ export default function ManualPage() {
                 <tr className="hover:bg-white/5">
                   <td className="p-3 font-mono text-[#84cc16] font-bold">/scan</td>
                   <td className="p-3">Escáner de tarjetas (Fotos + Nota de Voz).</td>
-                  <td className="p-3">Envías <code className="cmd-tag px-1.5 py-0.5 bg-slate-900 text-[#84cc16] rounded border border-white/10 font-mono">/scan</code> y sigues las indicaciones.</td>
+                  <td className="p-3">Envías <code className="cmd-tag px-1.5 py-0.5 bg-[#161618] text-[#84cc16] rounded border border-white/10 font-mono">/scan</code> y sigues las indicaciones.</td>
                 </tr>
                 <tr className="hover:bg-white/5">
                   <td className="p-3 font-mono text-[#84cc16] font-bold">/crear (1 línea)</td>
                   <td className="p-3">Crea contacto directo separado por comas.</td>
-                  <td className="p-3"><code className="cmd-tag px-1.5 py-0.5 bg-slate-900 text-[#84cc16] rounded border border-white/10 font-mono">/crear Ricardo, Gómez, ricardo@gmail.com, Family Office</code></td>
+                  <td className="p-3"><code className="cmd-tag px-1.5 py-0.5 bg-[#161618] text-[#84cc16] rounded border border-white/10 font-mono">/crear Ricardo, Gómez, ricardo@gmail.com, Family Office</code></td>
                 </tr>
                 <tr className="hover:bg-white/5">
                   <td className="p-3 font-mono text-[#84cc16] font-bold">/crear (Paso a paso)</td>
                   <td className="p-3">Asistente conversacional de 5 preguntas.</td>
-                  <td className="p-3">Envías <code className="cmd-tag px-1.5 py-0.5 bg-slate-900 text-[#84cc16] rounded border border-white/10 font-mono">/crear</code> solo.</td>
+                  <td className="p-3">Envías <code className="cmd-tag px-1.5 py-0.5 bg-[#161618] text-[#84cc16] rounded border border-white/10 font-mono">/crear</code> solo.</td>
                 </tr>
                 <tr className="hover:bg-white/5">
                   <td className="p-3 font-mono text-[#84cc16] font-bold">/tipify [Nombre]</td>
                   <td className="p-3">Cambia la etapa mediante lista numerada.</td>
-                  <td className="p-3"><code className="cmd-tag px-1.5 py-0.5 bg-slate-900 text-[#84cc16] rounded border border-white/10 font-mono">/tipify David</code> (luego respondes con el número ej: 3).</td>
+                  <td className="p-3"><code className="cmd-tag px-1.5 py-0.5 bg-[#161618] text-[#84cc16] rounded border border-white/10 font-mono">/tipify David</code> (luego respondes con el número ej: 3).</td>
                 </tr>
                 <tr className="hover:bg-white/5">
                   <td className="p-3 font-mono text-[#84cc16] font-bold">/search [Texto]</td>
                   <td className="p-3">Busca contactos desde tu móvil.</td>
-                  <td className="p-3"><code className="cmd-tag px-1.5 py-0.5 bg-slate-900 text-[#84cc16] rounded border border-white/10 font-mono">/search Sprott</code></td>
+                  <td className="p-3"><code className="cmd-tag px-1.5 py-0.5 bg-[#161618] text-[#84cc16] rounded border border-white/10 font-mono">/search Sprott</code></td>
                 </tr>
                 <tr className="hover:bg-white/5">
                   <td className="p-3 font-mono text-[#84cc16] font-bold">/stats</td>
                   <td className="p-3">Resumen de métricas del CRM.</td>
-                  <td className="p-3"><code className="cmd-tag px-1.5 py-0.5 bg-slate-900 text-[#84cc16] rounded border border-white/10 font-mono">/stats</code></td>
+                  <td className="p-3"><code className="cmd-tag px-1.5 py-0.5 bg-[#161618] text-[#84cc16] rounded border border-white/10 font-mono">/stats</code></td>
                 </tr>
               </tbody>
             </table>

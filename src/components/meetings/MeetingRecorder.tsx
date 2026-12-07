@@ -292,7 +292,7 @@ export const MeetingRecorder: React.FC = () => {
           ) : (
             <button
               onClick={stopRecording}
-              className="w-20 h-20 rounded-full bg-slate-800 border-2 border-[#FF002C] hover:bg-slate-700 transition-all flex items-center justify-center animate-pulse"
+              className="w-20 h-20 rounded-full bg-[#222225] border-2 border-[#FF002C] hover:bg-[#2e2e32] transition-all flex items-center justify-center animate-pulse"
             >
               <Square className="w-8 h-8 text-[#FF002C] fill-current" />
             </button>
@@ -375,7 +375,7 @@ export const MeetingRecorder: React.FC = () => {
                 <label className="block text-xs font-bold text-slate-400 mb-1 uppercase">Título del Acta</label>
                 <input
                   type="text"
-                  className="w-full bg-slate-900 border border-white/10 rounded-sm py-2 px-3 text-slate-200 focus:outline-none focus:border-red-500 text-sm"
+                  className="w-full bg-[#161618] border border-white/10 rounded-sm py-2 px-3 text-slate-200 focus:outline-none focus:border-red-500 text-sm"
                   value={editTitle}
                   onChange={(e) => setEditTitle(e.target.value)}
                 />
@@ -391,7 +391,7 @@ export const MeetingRecorder: React.FC = () => {
                   </h3>
                   {isEditing ? (
                     <textarea 
-                      className="w-full h-32 bg-slate-900 border border-white/10 rounded-sm p-3 text-slate-200 text-xs focus:outline-none focus:border-red-500"
+                      className="w-full h-32 bg-[#161618] border border-white/10 rounded-sm p-3 text-slate-200 text-xs focus:outline-none focus:border-red-500"
                       value={editSummary}
                       onChange={(e) => setEditSummary(e.target.value)}
                     />
@@ -407,7 +407,7 @@ export const MeetingRecorder: React.FC = () => {
                   </h3>
                   {isEditing ? (
                     <textarea 
-                      className="w-full h-64 bg-slate-900 border border-white/10 rounded-sm p-3 text-slate-200 text-xs focus:outline-none focus:border-red-500 custom-scrollbar"
+                      className="w-full h-64 bg-[#161618] border border-white/10 rounded-sm p-3 text-slate-200 text-xs focus:outline-none focus:border-red-500 custom-scrollbar"
                       value={editTranscript}
                       onChange={(e) => setEditTranscript(e.target.value)}
                     />
@@ -464,7 +464,7 @@ export const MeetingRecorder: React.FC = () => {
                         <div key={idx} className="flex gap-2">
                           <input 
                             type="text" 
-                            className="flex-1 bg-slate-900 border border-white/10 rounded-sm p-2 text-slate-200 text-xs focus:outline-none focus:border-red-500"
+                            className="flex-1 bg-[#161618] border border-white/10 rounded-sm p-2 text-slate-200 text-xs focus:outline-none focus:border-red-500"
                             value={item}
                             onChange={(e) => {
                               const newArr = [...editActionItems];
@@ -475,13 +475,13 @@ export const MeetingRecorder: React.FC = () => {
                           <button onClick={() => setEditActionItems(editActionItems.filter((_, i) => i !== idx))} className="px-3 bg-red-900/50 text-red-400 hover:bg-red-900 rounded-sm"><X className="w-4 h-4"/></button>
                         </div>
                       ))}
-                      <button onClick={() => setEditActionItems([...editActionItems, 'Nueva tarea...'])} className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 rounded-sm flex items-center justify-center gap-2"><Plus className="w-3 h-3"/> Agregar Tarea</button>
+                      <button onClick={() => setEditActionItems([...editActionItems, 'Nueva tarea...'])} className="w-full py-2 bg-[#222225] hover:bg-[#2e2e32] text-xs text-slate-300 rounded-sm flex items-center justify-center gap-2"><Plus className="w-3 h-3"/> Agregar Tarea</button>
                     </div>
                   ) : (
                     meetingData.actionItems && meetingData.actionItems.length > 0 ? (
                       <ul className="space-y-2">
                         {meetingData.actionItems.map((item: string, i: number) => (
-                          <li key={i} className="text-xs text-slate-300 flex items-start gap-2 bg-slate-900 p-3 border border-white/5 rounded-sm">
+                          <li key={i} className="text-xs text-slate-300 flex items-start gap-2 bg-[#161618] p-3 border border-white/5 rounded-sm">
                             <div className="w-1.5 h-1.5 rounded-full bg-green-500 mt-1 shrink-0" />
                             <span>{item}</span>
                           </li>
@@ -503,7 +503,7 @@ export const MeetingRecorder: React.FC = () => {
                   {isEditing ? (
                     <div className="space-y-4 relative z-10">
                       {editDoctrines.map((doc, idx) => (
-                        <div key={idx} className="space-y-2 bg-slate-900 p-3 rounded-sm border border-white/5">
+                        <div key={idx} className="space-y-2 bg-[#161618] p-3 rounded-sm border border-white/5">
                           <div className="flex justify-between items-center">
                             <label className="text-[10px] uppercase text-slate-500 font-bold">Título de la Regla</label>
                             <button onClick={() => setEditDoctrines(editDoctrines.filter((_, i) => i !== idx))} className="text-red-400 hover:text-red-300"><X className="w-3 h-3"/></button>
@@ -530,7 +530,7 @@ export const MeetingRecorder: React.FC = () => {
                           />
                         </div>
                       ))}
-                      <button onClick={() => setEditDoctrines([...editDoctrines, { title: 'Nueva Regla', rule: 'Descripción de la regla...' }])} className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 rounded-sm flex items-center justify-center gap-2"><Plus className="w-3 h-3"/> Agregar Doctrina</button>
+                      <button onClick={() => setEditDoctrines([...editDoctrines, { title: 'Nueva Regla', rule: 'Descripción de la regla...' }])} className="w-full py-2 bg-[#222225] hover:bg-[#2e2e32] text-xs text-slate-300 rounded-sm flex items-center justify-center gap-2"><Plus className="w-3 h-3"/> Agregar Doctrina</button>
                     </div>
                   ) : (
                     meetingData.aiDoctrines && meetingData.aiDoctrines.length > 0 ? (
@@ -570,7 +570,7 @@ export const MeetingRecorder: React.FC = () => {
               const isSelected = activeFileId === file.id;
 
               return (
-                <div key={i} className={`p-4 rounded-sm border transition-all cursor-pointer ${isSelected ? 'bg-slate-800 border-[#FF002C]' : 'bg-slate-900 border-white/5 hover:border-white/20'}`} onClick={() => handleHistoryClick(file, parsed)}>
+                <div key={i} className={`p-4 rounded-sm border transition-all cursor-pointer ${isSelected ? 'bg-[#222225] border-[#FF002C]' : 'bg-[#161618] border-white/5 hover:border-white/20'}`} onClick={() => handleHistoryClick(file, parsed)}>
                   <div className="flex justify-between items-start mb-2">
                     <strong className={`text-sm ${isSelected ? 'text-white' : 'text-slate-200'}`}>{file.name.replace('.json', '')}</strong>
                     <span className="text-[10px] text-slate-500">{new Date(file.createdAt).toLocaleDateString()}</span>

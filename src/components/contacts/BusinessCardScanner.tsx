@@ -166,13 +166,13 @@ export const BusinessCardScanner: React.FC<BusinessCardScannerProps> = ({ onSucc
       </div>
 
       {/* Target Contact Selector or Create New */}
-      <div className="p-6 rounded-sm bg-[#191a2e] border border-white/10 flex flex-col md:flex-row items-center justify-between gap-4">
+      <div className="p-6 rounded-sm bg-[#1C1B1B] border border-white/10 flex flex-col md:flex-row items-center justify-between gap-4">
         <div className="w-full md:w-1/2">
           <label className="block text-xs font-semibold text-slate-300 mb-1.5">Vincular a Contacto Existente (Opcional)</label>
           <select
             value={selectedContactId}
             onChange={(e) => setSelectedContactId(e.target.value)}
-            className="w-full px-3.5 py-2.5 bg-[#141523] border border-white/10 rounded-sm text-xs text-white focus:border-blue-500"
+            className="w-full px-3.5 py-2.5 bg-[#111113] border border-white/10 rounded-sm text-xs text-white focus:border-blue-500"
           >
             <option value="">Crear nuevo contacto con datos escaneados</option>
             {contacts.map((c) => (
@@ -186,7 +186,7 @@ export const BusinessCardScanner: React.FC<BusinessCardScannerProps> = ({ onSucc
         <button
           onClick={handleProcessScan}
           disabled={!frontImage || scanning}
-          className="w-full md:w-auto px-8 py-3 rounded-sm bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-bold text-xs shadow-lg shadow-blue-500/25 flex items-center justify-center gap-2 transition-all disabled:opacity-40"
+          className="w-full md:w-auto px-8 py-3 rounded-sm bg-[#FF002C] hover:bg-[#d90025] text-white font-bold text-xs shadow-lg shadow-red-500/25 flex items-center justify-center gap-2 transition-all disabled:opacity-40"
         >
           <Scan className="w-4 h-4" />
           <span>{scanning ? 'Procesando OCR 2 Caras...' : 'Ejecutar Escaneo Inteligente'}</span>
@@ -202,19 +202,19 @@ export const BusinessCardScanner: React.FC<BusinessCardScannerProps> = ({ onSucc
           </h3>
 
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 text-xs">
-            <div className="p-3 rounded-sm bg-[#141523]">
+            <div className="p-3 rounded-sm bg-[#111113]">
               <span className="text-[10px] text-slate-400 block">Nombre Detected</span>
               <span className="font-bold text-white">{extractedData.name}</span>
             </div>
-            <div className="p-3 rounded-sm bg-[#141523]">
+            <div className="p-3 rounded-sm bg-[#111113]">
               <span className="text-[10px] text-slate-400 block">Empresa</span>
               <span className="font-bold text-white">{extractedData.company}</span>
             </div>
-            <div className="p-3 rounded-sm bg-[#141523]">
+            <div className="p-3 rounded-sm bg-[#111113]">
               <span className="text-[10px] text-slate-400 block">Email</span>
               <span className="font-bold text-white">{extractedData.email}</span>
             </div>
-            <div className="p-3 rounded-sm bg-[#141523]">
+            <div className="p-3 rounded-sm bg-[#111113]">
               <span className="text-[10px] text-slate-400 block">Teléfono</span>
               <span className="font-bold text-white">{extractedData.phone}</span>
             </div>
@@ -222,7 +222,7 @@ export const BusinessCardScanner: React.FC<BusinessCardScannerProps> = ({ onSucc
 
           <button
             onClick={handleCreateContactFromOCR}
-            className="px-6 py-2.5 rounded-sm bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-emerald-600/20"
+            className="px-6 py-2.5 rounded-sm bg-[#FF0015] hover:bg-[#E00013] text-white text-xs font-bold flex items-center gap-2 shadow-lg shadow-red-600/20"
           >
             <span>Confirmar y Crear Contacto en Copper Giant CRM</span>
             <ArrowRight className="w-4 h-4" />

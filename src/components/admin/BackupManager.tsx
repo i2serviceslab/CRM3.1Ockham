@@ -112,7 +112,7 @@ export default function BackupManager() {
   return (
     <div className="space-y-6 font-['Urbanist'] animate-fadeIn">
       {/* Header Banner */}
-      <div className="p-6 rounded-sm bg-gradient-to-r from-slate-950 via-slate-900 to-red-950/40 border border-red-500/20 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="p-6 rounded-sm bg-gradient-to-r from-[#0b0b0c] via-[#161618] to-red-950/30 border border-red-500/20 shadow-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-[#FF002C]">
             <Database className="w-5 h-5" />
@@ -122,7 +122,7 @@ export default function BackupManager() {
             Copias de Seguridad Diarias Automáticas
           </h2>
           <p className="text-xs text-slate-400">
-            Protección continua de datos, retención de 30 días y descarga de archivos de respaldo `.db`.
+            Protección continua de datos, retención de 30 días y descarga de archivos de respaldo (.db).
           </p>
         </div>
 
@@ -151,7 +151,7 @@ export default function BackupManager() {
 
       {/* Auto Backup System Status Card */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="p-4 rounded-sm bg-slate-900/80 border border-white/10 flex items-center gap-3">
+        <div className="p-4 rounded-sm bg-[#161618]/80 border border-white/10 flex items-center gap-3">
           <div className="w-10 h-10 rounded-sm bg-emerald-500/20 text-emerald-400 flex items-center justify-center font-black">
             <CheckCircle2 className="w-5 h-5" />
           </div>
@@ -161,7 +161,7 @@ export default function BackupManager() {
           </div>
         </div>
 
-        <div className="p-4 rounded-sm bg-slate-900/80 border border-white/10 flex items-center gap-3">
+        <div className="p-4 rounded-sm bg-[#161618]/80 border border-white/10 flex items-center gap-3">
           <div className="w-10 h-10 rounded-sm bg-red-500/20 text-[#FF002C] flex items-center justify-center font-black">
             <Clock className="w-5 h-5" />
           </div>
@@ -171,7 +171,7 @@ export default function BackupManager() {
           </div>
         </div>
 
-        <div className="p-4 rounded-sm bg-slate-900/80 border border-white/10 flex items-center gap-3">
+        <div className="p-4 rounded-sm bg-[#161618]/80 border border-white/10 flex items-center gap-3">
           <div className="w-10 h-10 rounded-sm bg-purple-500/20 text-purple-400 flex items-center justify-center font-black">
             <ShieldCheck className="w-5 h-5" />
           </div>
@@ -210,7 +210,7 @@ export default function BackupManager() {
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900/60 border-b border-white/10 text-slate-400 uppercase font-black tracking-wider">
+              <thead className="bg-[#161618]/60 border-b border-white/10 text-slate-400 uppercase font-black tracking-wider">
                 <tr>
                   <th className="p-4 pl-6">Nombre de Archivo</th>
                   <th className="p-4">Fecha de Creación</th>
@@ -236,7 +236,7 @@ export default function BackupManager() {
                     <td className="p-4 text-right pr-6 flex items-center justify-end gap-2">
                       <button
                         onClick={() => handleDownloadBackup(b.filename)}
-                        className="px-3 py-1.5 rounded-sm bg-slate-900 hover:bg-slate-800 text-[#FF002C] border border-white/10 transition-colors font-bold text-xs flex items-center gap-1.5 cursor-pointer"
+                        className="px-3 py-1.5 rounded-sm bg-[#161618] hover:bg-[#222225] text-[#FF002C] border border-white/10 transition-colors font-bold text-xs flex items-center gap-1.5 cursor-pointer"
                         title="Descargar archivo de base de datos"
                       >
                         <Download className="w-3.5 h-3.5" />

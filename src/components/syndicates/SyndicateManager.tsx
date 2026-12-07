@@ -135,13 +135,13 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
                   </button>
                 </div>
 
-                <p className="text-xs text-slate-300 font-medium leading-relaxed bg-slate-950/60 p-3 rounded-sm border border-white/5">
+                <p className="text-xs text-slate-300 font-medium leading-relaxed bg-[#0b0b0c]/60 p-3 rounded-sm border border-white/5">
                   {syn.description}
                 </p>
 
                 {/* Score & Pool Metrics */}
                 <div className="grid grid-cols-2 gap-3 pt-1">
-                  <div className="p-3 rounded-sm bg-slate-950 border border-white/10 flex items-center gap-3">
+                  <div className="p-3 rounded-sm bg-[#0b0b0c] border border-white/10 flex items-center gap-3">
                     <Award className="w-4 h-4 text-amber-400 shrink-0" />
                     <div>
                       <div className="text-[10px] text-slate-400 font-bold uppercase">Score Promedio Pool</div>
@@ -149,7 +149,7 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
                     </div>
                   </div>
 
-                  <div className="p-3 rounded-sm bg-slate-950 border border-white/10 flex items-center gap-3">
+                  <div className="p-3 rounded-sm bg-[#0b0b0c] border border-white/10 flex items-center gap-3">
                     <Shield className="w-4 h-4 text-[#FF002C] shrink-0" />
                     <div>
                       <div className="text-[10px] text-slate-400 font-bold uppercase">Miembros Activos</div>
@@ -170,7 +170,7 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
                   {syn.members.map((m) => (
                     <div
                       key={m.id}
-                      className="p-2.5 rounded-sm bg-slate-950 border border-white/5 flex items-center justify-between hover:border-white/20 transition-all"
+                      className="p-2.5 rounded-sm bg-[#0b0b0c] border border-white/5 flex items-center justify-between hover:border-white/20 transition-all"
                     >
                       <div className="flex items-center gap-2.5">
                         <UserCheck className="w-3.5 h-3.5 text-[#FF002C] shrink-0" />
@@ -207,7 +207,7 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
               </h3>
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-900 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#161618] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
@@ -224,7 +224,7 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
                   placeholder="Ej: Consorcio Cobre Mocoa Q4"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                  className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                 />
               </div>
 
@@ -237,7 +237,7 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
                   placeholder="Ej: Perforación de pozos profundos y ley de plata"
                   value={targetFocus}
                   onChange={(e) => setTargetFocus(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                  className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                 />
               </div>
 
@@ -250,7 +250,7 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
                   placeholder="Detalles de los objetivos de coinversión..."
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full p-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                  className="w-full p-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                 />
               </div>
 
@@ -274,7 +274,7 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
                         className={`p-2.5 rounded-sm border text-xs flex items-center justify-between cursor-pointer transition-all ${
                           isSelected
                             ? 'bg-red-500/20 border-red-400 text-white'
-                            : 'bg-slate-950 border-white/5 text-slate-400 hover:text-white'
+                            : 'bg-[#0b0b0c] border-white/5 text-slate-400 hover:text-white'
                         }`}
                       >
                         <span className="font-bold">{c.name} ({c.company || 'Inversor'})</span>
@@ -289,7 +289,7 @@ export const SyndicateManager: React.FC<SyndicateManagerProps> = ({ contacts, on
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2.5 rounded-sm bg-slate-900 text-slate-400 hover:text-white font-bold text-xs cursor-pointer"
+                  className="px-4 py-2.5 rounded-sm bg-[#161618] text-slate-400 hover:text-white font-bold text-xs cursor-pointer"
                 >
                   Cancelar
                 </button>

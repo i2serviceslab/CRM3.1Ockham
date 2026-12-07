@@ -219,7 +219,7 @@ export const KanbanPipeline: React.FC<KanbanPipelineProps> = ({ contacts, onOpen
   return (
     <div className="space-y-6 font-['Urbanist'] w-full overflow-hidden">
       {toastMsg && (
-        <div className="bg-sky-500 text-white px-4 py-2 rounded shadow-lg text-sm font-bold animate-pulse text-center w-full z-50">
+        <div className="bg-[#FF0015] text-white px-4 py-2 rounded shadow-lg text-sm font-bold animate-pulse text-center w-full z-50">
           {toastMsg}
         </div>
       )}
@@ -368,7 +368,7 @@ export const KanbanPipeline: React.FC<KanbanPipelineProps> = ({ contacts, onOpen
                             <div className="min-w-0 flex-1">
                               <h5
                                 onClick={() => onOpen360(contact)}
-                                className="text-xs font-black text-white group-hover:text-[#38bdf8] transition-colors cursor-pointer truncate"
+                                className="text-xs font-black text-white group-hover:text-[#FF0015] transition-colors cursor-pointer truncate"
                               >
                                 {contact.name}
                               </h5>

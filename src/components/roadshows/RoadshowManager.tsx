@@ -209,7 +209,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
                 </div>
               </div>
 
-              <div className="px-3.5 py-1.5 rounded-sm bg-slate-950 border border-white/10 text-xs font-mono text-slate-300">
+              <div className="px-3.5 py-1.5 rounded-sm bg-[#0b0b0c] border border-white/10 text-xs font-mono text-slate-300">
                 🏢 {event.boothNumber}
               </div>
             </div>
@@ -225,7 +225,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
                 {event.meetings.map((meeting) => (
                   <div
                     key={meeting.id}
-                    className="p-4 rounded-sm bg-slate-950 border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-white/20 transition-all"
+                    className="p-4 rounded-sm bg-[#0b0b0c] border border-white/5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:border-white/20 transition-all"
                   >
                     <div className="flex items-center gap-3">
                       <div className="px-3 py-1.5 rounded-sm bg-red-500/10 text-[#FF002C] border border-red-500/30 text-xs font-mono font-black shrink-0">
@@ -269,7 +269,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
               </h3>
               <button
                 onClick={() => setShowCreateModal(false)}
-                className="w-8 h-8 rounded-full bg-slate-900 text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[#161618] text-slate-400 hover:text-white flex items-center justify-center cursor-pointer"
               >
                 ✕
               </button>
@@ -286,7 +286,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
                   placeholder="Ej: PDAC 2026 Toronto"
                   value={summitName}
                   onChange={(e) => setSummitName(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                  className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                 />
               </div>
 
@@ -301,7 +301,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
                     placeholder="Ej: Toronto"
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
-                    className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                    className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                   />
                 </div>
 
@@ -315,7 +315,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
                     placeholder="Ej: Canadá"
                     value={country}
                     onChange={(e) => setCountry(e.target.value)}
-                    className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                    className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                   />
                 </div>
               </div>
@@ -329,7 +329,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
                   placeholder="Ej: 01 - 04 de Marzo, 2026"
                   value={dates}
                   onChange={(e) => setDates(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                  className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                 />
               </div>
 
@@ -342,7 +342,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
                   placeholder="Ej: Stand #2408 Metro Toronto Convention Centre"
                   value={boothNumber}
                   onChange={(e) => setBoothNumber(e.target.value)}
-                  className="w-full px-4 py-3 bg-slate-950 border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
+                  className="w-full px-4 py-3 bg-[#0b0b0c] border border-white/10 rounded-sm text-xs text-white focus:outline-none focus:border-red-400"
                 />
               </div>
 
@@ -350,7 +350,7 @@ export const RoadshowManager: React.FC<RoadshowManagerProps> = ({ contacts, onOp
                 <button
                   type="button"
                   onClick={() => setShowCreateModal(false)}
-                  className="px-4 py-2.5 rounded-sm bg-slate-900 text-slate-400 hover:text-white font-bold text-xs cursor-pointer"
+                  className="px-4 py-2.5 rounded-sm bg-[#161618] text-slate-400 hover:text-white font-bold text-xs cursor-pointer"
                 >
                   Cancelar
                 </button>

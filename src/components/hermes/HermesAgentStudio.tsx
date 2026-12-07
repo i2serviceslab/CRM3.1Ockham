@@ -551,7 +551,7 @@ export const HermesAgentStudio: React.FC<HermesAgentStudioProps> = ({
                     },
                     {
                       label: '🪽 Buscar contacto en el CRM',
-                      desc: 'Buscar en la base de 5,087 directores y fondos',
+                      desc: 'Buscar en la base maestra de directores y fondos',
                       worker: 'HERMES',
                     },
                     {

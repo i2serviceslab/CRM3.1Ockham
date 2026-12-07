@@ -120,7 +120,7 @@ export default function WhatsAppOtpLogin({ onSuccess, onCancel }: WhatsAppOtpLog
                   placeholder="+57 300 000 0000"
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
-                  className="w-full pl-4 pr-4 py-3.5 rounded-sm bg-slate-900 border border-white/10 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition-colors"
+                  className="w-full pl-4 pr-4 py-3.5 rounded-sm bg-[#161618] border border-white/10 text-sm font-mono text-white placeholder-slate-500 focus:outline-none focus:border-emerald-400 transition-colors"
                 />
               </div>
               <p className="text-[11px] text-slate-500 leading-relaxed">
@@ -162,7 +162,7 @@ export default function WhatsAppOtpLogin({ onSuccess, onCancel }: WhatsAppOtpLog
                 placeholder="123456"
                 value={otpCode}
                 onChange={(e) => setOtpCode(e.target.value)}
-                className="w-full py-3.5 text-center tracking-[0.5em] text-2xl font-mono font-black rounded-sm bg-slate-900 border border-white/10 text-emerald-400 focus:outline-none focus:border-emerald-400"
+                className="w-full py-3.5 text-center tracking-[0.5em] text-2xl font-mono font-black rounded-sm bg-[#161618] border border-white/10 text-emerald-400 focus:outline-none focus:border-emerald-400"
               />
             </div>
 
