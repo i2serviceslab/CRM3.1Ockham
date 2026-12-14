@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { getSession, requireRole } from '@/lib/auth';
 import { enqueueWhatsAppMessage } from '@/lib/whatsapp-queue';
+import { postSlackMessage, SLACK_CHANNELS, notifySlackArgus } from '@/lib/slack-client';
 
 export async function POST(request: Request) {
   try {
@@ -13,13 +14,99 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
     }
 
+    const body = await request.json().catch(() => ({}));
+    const mode = String(body?.mode || 'morning');
+
+    if (mode === 'weekly') {
+      const last7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const [newLeads7d, totalDeals, openTasks, meetings7d] = await Promise.all([
+        prisma.contact.count({ where: { createdAt: { gte: last7d } } }),
+        prisma.deal.count(),
+        prisma.task.count({ where: { status: { not: 'COMPLETED' } } }),
+        prisma.calendarEvent.count({ where: { startTime: { gte: last7d } } }),
+      ]);
+      const weeklyText =
+        `📊 *Cierre Semanal — Copper Giant CRM*\n` +
+        `• Leads captados (7 días): *${newLeads7d}*\n` +
+        `• Reuniones registradas (7 días): *${meetings7d}*\n` +
+        `• Deals activos en pipeline: *${totalDeals}*\n` +
+        `• Tareas pendientes para la próxima semana: *${openTasks}*`;
+      await postSlackMessage({ channel: SLACK_CHANNELS.team(), text: weeklyText });
+      return NextResponse.json({ success: true, mode, newLeads7d, meetings7d, totalDeals, openTasks });
+    }
+
+    if (mode === 'followups') {
+      const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
+      const staleContacts = await prisma.contact.findMany({
+        where: {
+          updatedAt: { lt: fiveDaysAgo },
+          stage: { in: ['Interested - considering', 'Interested - committed', 'Interested - early'] },
+          leadScore: { gte: 40 },
+        },
+        orderBy: { leadScore: 'desc' },
+        take: 8,
+        select: { name: true, company: true, stage: true, leadScore: true },
+      });
+      if (staleContacts.length > 0) {
+        const list = staleContacts
+          .map((c) => `• *${c.name}* (${c.company || 'N/A'}) — ${c.stage} | Score ${c.leadScore}`)
+          .join('\n');
+        await postSlackMessage({
+          channel: SLACK_CHANNELS.team(),
+          text: `⏰ *Recordatorio de Follow-up (+5 días sin actividad):*\n${list}`,
+        });
+      }
+      return NextResponse.json({ success: true, mode, staleCount: staleContacts.length });
+    }
+
+    if (mode === 'market_brevo') {
+      const checks: string[] = [];
+      try {
+        const cgntRes = await fetch('https://query1.finance.yahoo.com/v8/finance/chart/CGNT.V?interval=1d&range=1d', {
+          headers: { 'User-Agent': 'Mozilla/5.0' },
+        });
+        if (cgntRes.ok) {
+          const j = await cgntRes.json();
+          const meta = j?.chart?.result?.[0]?.meta;
+          if (meta?.regularMarketPrice) {
+            checks.push(`• *TSXV: CGNT:* $${meta.regularMarketPrice} ${meta.currency || 'CAD'}`);
+          }
+        }
+      } catch {}
+
+      if (process.env.BREVO_API_KEY) {
+        try {
+          const bRes = await fetch('https://api.brevo.com/v3/emailCampaigns?limit=3&sort=desc', {
+            headers: { 'api-key': process.env.BREVO_API_KEY, Accept: 'application/json' },
+          });
+          if (bRes.ok) {
+            const bData = await bRes.json();
+            const campaigns = Array.isArray(bData?.campaigns) ? bData.campaigns : [];
+            if (campaigns.length > 0) {
+              const latest = campaigns[0];
+              const stats = latest?.statistics?.globalStats || {};
+              checks.push(
+                `• *Brevo última campaña (${latest.name || 'N/A'}):* Enviados ${stats.sent ?? 0} | Hard bounces ${stats.hardBounces ?? 0} | Spam ${stats.complaints ?? 0}`
+              );
+            }
+          }
+        } catch {}
+      }
+
+      if (checks.length > 0) {
+        await notifySlackArgus(`📈 *Radar Mercado & Brevo:*\n${checks.join('\n')}`);
+      }
+      return NextResponse.json({ success: true, mode, checks });
+    }
+
+    // Default: Morning Briefing + Infrastructure Heartbeat
     const startOfDay = new Date();
     startOfDay.setHours(0, 0, 0, 0);
     const endOfDay = new Date(startOfDay);
     endOfDay.setDate(endOfDay.getDate() + 1);
     const last24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
 
-    const [todayEvents, pendingTasks, recentContacts, admins] = await Promise.all([
+    const [todayEvents, pendingTasks, recentContacts, admins, webOk] = await Promise.all([
       prisma.calendarEvent.findMany({
         where: { startTime: { gte: startOfDay, lt: endOfDay } },
         orderBy: { startTime: 'asc' },
@@ -37,6 +124,9 @@ export async function POST(request: Request) {
         where: { role: { in: ['SUPER_ADMIN', 'TENANT_ADMIN'] } },
         select: { phone: true, name: true },
       }),
+      fetch('https://coppergiant.com', { method: 'HEAD' })
+        .then((r) => r.ok)
+        .catch(() => false),
     ]);
 
     const lines = [
@@ -54,6 +144,11 @@ export async function POST(request: Request) {
     }
 
     const text = lines.join('\n');
+    await postSlackMessage({ channel: SLACK_CHANNELS.team(), text });
+    await notifySlackArgus(
+      `💚 *Heartbeat Infraestructura:* CRM DB OK | Web \`coppergiant.com\`: ${webOk ? 'ONLINE' : '⚠️ REVISAR'} | GHL: ${process.env.GHL_PRIVATE_TOKEN ? 'ON' : 'OFF'} | Brevo: ${process.env.BREVO_API_KEY ? 'ON' : 'OFF'}`
+    );
+
     const recipients = admins.map((a) => a.phone).filter(Boolean);
     for (const phone of recipients) {
       enqueueWhatsAppMessage({ to: phone, text, senderName: 'Briefing Matutino' });
@@ -61,8 +156,9 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
+      mode: 'morning',
       recipientsCount: recipients.length,
-      summary: { todayEvents: todayEvents.length, pendingTasks: pendingTasks.length, recentContacts },
+      summary: { todayEvents: todayEvents.length, pendingTasks: pendingTasks.length, recentContacts, webOk },
     });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

@@ -10,6 +10,7 @@ import {
   getWritableBackupsDir,
 } from '@/lib/backup';
 import { getSession, requireRole } from '@/lib/auth';
+import { notifySlackArgus } from '@/lib/slack-client';
 
 export async function GET() {
   try {
@@ -46,6 +47,9 @@ export async function POST(request: Request) {
 
     if (action === 'CREATE') {
       const newBackup = createDatabaseBackup(label || 'manual');
+      notifySlackArgus(
+        `💾 *Backup CRM completado:* \`${newBackup.filename}\` (${newBackup.sizeFormatted})`
+      ).catch(() => {});
       return NextResponse.json({
         success: true,
         message: 'Copia de seguridad creada exitosamente.',

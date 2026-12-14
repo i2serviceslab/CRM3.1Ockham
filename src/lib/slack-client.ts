@@ -1,35 +1,82 @@
+import crypto from 'crypto';
+
 const SLACK_API_BASE = 'https://slack.com/api';
-const userNameCache = new Map<string, string>();
+const userInfoCache = new Map<string, { name: string; email?: string; realName?: string }>();
+
+export const SLACK_CHANNELS = {
+  team: () => process.env.SLACK_TEAM_CHANNEL_ID || 'C0CSDUR2RB4',     // #olimpo-equipo
+  alerts: () => process.env.SLACK_ALERTS_CHANNEL_ID || 'C0CS8RU2L5T', // #alertas-argus
+  leads: () => process.env.SLACK_LEADS_CHANNEL_ID || 'C0CS8RZLF6Z',   // #crm-leads
+};
 
 export function isSlackConfigured(): boolean {
   return Boolean(process.env.SLACK_BOT_TOKEN);
 }
 
-export async function getSlackUserName(userId?: string): Promise<string> {
-  if (!userId) return 'Usuario Slack';
-  const cached = userNameCache.get(userId);
+/**
+ * Verifies Slack webhook authenticity using HMAC-SHA256 (X-Slack-Signature).
+ * When SLACK_SIGNING_SECRET is not set, allows requests only if not enforced.
+ */
+export function verifySlackSignature(
+  rawBody: string,
+  timestampHeader: string | null,
+  signatureHeader: string | null
+): boolean {
+  const signingSecret = process.env.SLACK_SIGNING_SECRET;
+  if (!signingSecret) return true;
+  if (!timestampHeader || !signatureHeader) return false;
+
+  const ts = parseInt(timestampHeader, 10);
+  if (!Number.isFinite(ts) || Math.abs(Math.floor(Date.now() / 1000) - ts) > 60 * 5) {
+    return false;
+  }
+
+  const baseString = `v0:${timestampHeader}:${rawBody}`;
+  const hmac = crypto.createHmac('sha256', signingSecret).update(baseString).digest('hex');
+  const expected = `v0=${hmac}`;
+
+  try {
+    return crypto.timingSafeEqual(Buffer.from(expected, 'utf8'), Buffer.from(signatureHeader, 'utf8'));
+  } catch {
+    return false;
+  }
+}
+
+export async function getSlackUserInfo(userId?: string): Promise<{ name: string; email?: string; realName?: string }> {
+  if (!userId) return { name: 'Usuario Slack' };
+  const cached = userInfoCache.get(userId);
   if (cached) return cached;
 
   const token = process.env.SLACK_BOT_TOKEN;
-  if (!token) return userId;
+  if (!token) return { name: userId };
 
   try {
     const res = await fetch(`${SLACK_API_BASE}/users.info?user=${encodeURIComponent(userId)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const data = await res.json();
-    const name = data?.user?.profile?.display_name || data?.user?.real_name || data?.user?.name || userId;
-    userNameCache.set(userId, name);
-    return name;
+    const info = {
+      name: data?.user?.profile?.display_name || data?.user?.real_name || data?.user?.name || userId,
+      email: data?.user?.profile?.email || undefined,
+      realName: data?.user?.real_name || undefined,
+    };
+    userInfoCache.set(userId, info);
+    return info;
   } catch {
-    return userId;
+    return { name: userId };
   }
+}
+
+export async function getSlackUserName(userId?: string): Promise<string> {
+  const info = await getSlackUserInfo(userId);
+  return info.name;
 }
 
 export async function postSlackMessage(params: {
   channel: string;
   text: string;
   threadTs?: string;
+  blocks?: any[];
 }): Promise<{ ok: boolean; ts?: string; error?: string }> {
   const token = process.env.SLACK_BOT_TOKEN;
   if (!token) {
@@ -47,6 +94,7 @@ export async function postSlackMessage(params: {
         channel: params.channel,
         text: params.text,
         ...(params.threadTs ? { thread_ts: params.threadTs } : {}),
+        ...(params.blocks ? { blocks: params.blocks } : {}),
       }),
     });
     const data = await res.json();
@@ -54,4 +102,137 @@ export async function postSlackMessage(params: {
   } catch (err: any) {
     return { ok: false, error: err?.message || 'Slack API request failed' };
   }
+}
+
+export async function addSlackReaction(params: {
+  channel: string;
+  timestamp: string;
+  name: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token) return { ok: false, error: 'SLACK_BOT_TOKEN not configured' };
+
+  try {
+    const res = await fetch(`${SLACK_API_BASE}/reactions.add`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(params),
+    });
+    const data = await res.json();
+    return { ok: Boolean(data?.ok || data?.error === 'already_reacted'), error: data?.error };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Reaction failed' };
+  }
+}
+
+export async function fetchSlackMessage(channel: string, ts: string): Promise<{ text: string; user?: string } | null> {
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token) return null;
+
+  try {
+    const res = await fetch(
+      `${SLACK_API_BASE}/conversations.history?channel=${encodeURIComponent(channel)}&latest=${encodeURIComponent(ts)}&inclusive=true&limit=1`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const data = await res.json();
+    const msg = data?.messages?.[0];
+    if (msg?.text) return { text: String(msg.text), user: msg.user };
+
+    const repRes = await fetch(
+      `${SLACK_API_BASE}/conversations.replies?channel=${encodeURIComponent(channel)}&ts=${encodeURIComponent(ts)}&limit=1`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const repData = await repRes.json();
+    const repMsg = repData?.messages?.[0];
+    if (repMsg?.text) return { text: String(repMsg.text), user: repMsg.user };
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function downloadSlackFile(urlPrivateDownload: string): Promise<Buffer | null> {
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token || !urlPrivateDownload) return null;
+
+  try {
+    const res = await fetch(urlPrivateDownload, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) return null;
+    const arrayBuf = await res.arrayBuffer();
+    return Buffer.from(arrayBuf);
+  } catch {
+    return null;
+  }
+}
+
+export async function uploadSlackFile(params: {
+  channel: string;
+  threadTs?: string;
+  filename: string;
+  contentBuffer: Buffer;
+  title?: string;
+  initialComment?: string;
+}): Promise<{ ok: boolean; error?: string }> {
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token) return { ok: false, error: 'SLACK_BOT_TOKEN not configured' };
+
+  try {
+    const step1 = await fetch(`${SLACK_API_BASE}/files.getUploadURLExternal`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded; charset=utf-8',
+        Authorization: `Bearer ${token}`,
+      },
+      body: new URLSearchParams({
+        filename: params.filename,
+        length: String(params.contentBuffer.length),
+      }),
+    });
+    const s1Data = await step1.json();
+    if (!s1Data?.ok || !s1Data?.upload_url || !s1Data?.file_id) {
+      return { ok: false, error: s1Data?.error || 'getUploadURLExternal failed' };
+    }
+
+    const step2 = await fetch(s1Data.upload_url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(params.contentBuffer),
+    });
+    if (!step2.ok) {
+      return { ok: false, error: `File binary upload HTTP ${step2.status}` };
+    }
+
+    const step3 = await fetch(`${SLACK_API_BASE}/files.completeUploadExternal`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        files: [{ id: s1Data.file_id, title: params.title || params.filename }],
+        channel_id: params.channel,
+        ...(params.threadTs ? { thread_ts: params.threadTs } : {}),
+        ...(params.initialComment ? { initial_comment: params.initialComment } : {}),
+      }),
+    });
+    const s3Data = await step3.json();
+    return { ok: Boolean(s3Data?.ok), error: s3Data?.error };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'uploadSlackFile failed' };
+  }
+}
+
+export async function notifySlackLeads(text: string): Promise<void> {
+  if (!isSlackConfigured()) return;
+  await postSlackMessage({ channel: SLACK_CHANNELS.leads(), text }).catch(() => {});
+}
+
+export async function notifySlackArgus(text: string): Promise<void> {
+  if (!isSlackConfigured()) return;
+  await postSlackMessage({ channel: SLACK_CHANNELS.alerts(), text }).catch(() => {});
 }

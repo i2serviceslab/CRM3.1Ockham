@@ -4,6 +4,7 @@ import { getSession, COPPER_GIANT_TENANT_ID } from '@/lib/auth';
 import { ensurePersistentData } from '@/lib/auto-seed';
 import { executeWorkflowsForContact } from '@/lib/workflow-engine';
 import { upsertContactToGhl, syncContactToBrevo } from '@/lib/ghl';
+import { notifySlackLeads } from '@/lib/slack-client';
 
 export async function GET(request: Request) {
   try {
@@ -162,6 +163,33 @@ export async function POST(request: Request) {
         syncContactToBrevo(contact),
       ]).catch((syncErr) => console.warn('GHL/Brevo background sync warning:', syncErr));
     }
+
+    // Alerta en #crm-leads (incluye High-Intent y detección temprana de duplicados)
+    const isHighIntent =
+      contact.leadScore >= 70 ||
+      ['Family office', 'Institutional PM', 'HNW investor'].includes(contact.investorType || '');
+    const duplicateCount =
+      contact.email || contact.phone
+        ? await prisma.contact.count({
+            where: {
+              id: { not: contact.id },
+              OR: [
+                ...(contact.email ? [{ email: contact.email }] : []),
+                ...(contact.phone ? [{ phone: contact.phone }] : []),
+              ],
+            },
+          })
+        : 0;
+
+    const leadHeader = isHighIntent ? '🔥 *HIGH-INTENT INVESTOR DETECTADO*' : '👤 *Nuevo Lead en CRM*';
+    const dupLine = duplicateCount > 0 ? `\n• ⚠️ *Posible duplicado:* ${duplicateCount} coincidencia(s) por email/teléfono` : '';
+    notifySlackLeads(
+      `${leadHeader}\n` +
+        `• *Nombre:* ${contact.name} (${contact.company || 'Sin empresa'})\n` +
+        `• *Tipo:* ${contact.investorType} | *Etapa:* ${contact.stage} | *Score:* ${contact.leadScore}\n` +
+        `• *Fuente:* ${contact.source || 'CRM'}` +
+        dupLine
+    ).catch(() => {});
 
     return NextResponse.json({ success: true, contact });
   } catch (error: any) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { COPPER_GIANT_TENANT_ID } from '@/lib/auth';
 import { syncContactToBrevo } from '@/lib/ghl';
+import { notifySlackLeads } from '@/lib/slack-client';
 
 /**
  * Webhook receptor de GoHighLevel (Workflows / Forms / ContactCreate / ContactUpdate).
@@ -105,6 +106,12 @@ export async function POST(request: Request) {
       title: contact.title,
       source: 'GoHighLevel',
     }).catch((err: any) => ({ success: false, error: err?.message || 'Brevo error' }));
+
+    if (action === 'created') {
+      notifySlackLeads(
+        `🌐 *Nuevo Lead desde GoHighLevel (sincronizado a CRM + Brevo)*\n• *Nombre:* ${contact.name}\n• *Empresa:* ${contact.company || 'N/A'}\n• *Email:* ${contact.email || 'N/A'} | *Tel:* ${contact.phone || 'N/A'}`
+      ).catch(() => {});
+    }
 
     return NextResponse.json({
       success: true,
