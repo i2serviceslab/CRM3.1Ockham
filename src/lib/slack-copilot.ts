@@ -582,7 +582,7 @@ REGLAS:
       const calls = response.response.functionCalls();
       if (!calls || calls.length === 0) break;
 
-      const toolResponses: any[] = [];
+      const toolResponses: string[] = [];
       for (const call of calls) {
         const args = (call.args || {}) as any;
         let resultData: any = {};
@@ -714,11 +714,9 @@ REGLAS:
           resultData = { roadshows };
         }
 
-        toolResponses.push({
-          functionResponse: { name: call.name, response: resultData },
-        });
+        toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
       }
-      response = await chat.sendMessage(toolResponses);
+      response = await chat.sendMessage(toolResponses.join('\n\n'));
     }
 
     const replyText = response.response.text()?.trim() || 'Listo.';
