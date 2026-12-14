@@ -54,14 +54,14 @@ async function resolveCrmRole(userInfo: { name: string; email?: string }): Promi
   return dbUser?.role || 'TEAM_MEMBER';
 }
 
-/** Handles 📌 / 🧠 reactions in Slack to save team rules/doctrine into CRM memory */
+/** Handles 📌 / 🧠 (Doctrine memory) and 🚀 (Social post approval) reactions in Slack */
 export async function handleSlackReaction(event: {
   reaction?: string;
   user?: string;
   item?: { type?: string; channel?: string; ts?: string };
 }) {
   const reaction = String(event.reaction || '');
-  if (!['pushpin', 'brain'].includes(reaction)) return;
+  if (!['pushpin', 'brain', 'rocket'].includes(reaction)) return;
   if (event.item?.type !== 'message' || !event.item.channel || !event.item.ts) return;
 
   const [msg, userInfo] = await Promise.all([
@@ -69,6 +69,31 @@ export async function handleSlackReaction(event: {
     getSlackUserInfo(event.user),
   ]);
   if (!msg?.text) return;
+
+  // Idea 8: Approve & schedule social copy in #ia-contenido-social with 🚀
+  if (reaction === 'rocket') {
+    const cleanContent = msg.text.replace(/<@[A-Z0-9]+>/g, '').trim();
+    const firstLine = cleanContent.split('\n')[0].replace(/[*_`]/g, '').slice(0, 80) || 'Post aprobado desde Slack';
+    await prisma.socialPost
+      .create({
+        data: {
+          tenantId: COPPER_GIANT_TENANT_ID,
+          title: firstLine,
+          content: cleanContent,
+          platforms: 'x,linkedin',
+          scheduledDate: new Date(Date.now() + 2 * 60 * 60 * 1000),
+          status: 'scheduled',
+          authorName: userInfo.name,
+        },
+      })
+      .catch(() => {});
+    await auditSlackAction('SLACK_SOCIAL_APPROVED', `[${userInfo.name} via :rocket:] ${firstLine}`, {
+      channel: event.item.channel,
+      ts: event.item.ts,
+    });
+    await addSlackReaction({ channel: event.item.channel, timestamp: event.item.ts, name: 'white_check_mark' });
+    return;
+  }
 
   let learned = msg.text.slice(0, 500);
   if (genAI) {
@@ -616,6 +641,84 @@ export async function handleSlackMessageEvent(event: {
             description: 'Verifica en vivo la salud de la infraestructura: CRM DB, portal coppergiant.com, GoHighLevel y Brevo.',
             parameters: { type: SchemaType.OBJECT, properties: {} },
           },
+          {
+            name: 'list_tasks',
+            description: 'Lista las tareas pendientes del CRM con su prioridad y fecha.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'complete_task',
+            description: 'Marca como completada una tarea del CRM buscando por título o palabra clave.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: { query: { type: SchemaType.STRING } },
+              required: ['query'],
+            },
+          },
+          {
+            name: 'add_contact_note',
+            description: 'Agrega una nota o actualización al historial de un contacto existente en el CRM.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                contactQuery: { type: SchemaType.STRING },
+                note: { type: SchemaType.STRING },
+              },
+              required: ['contactQuery', 'note'],
+            },
+          },
+          {
+            name: 'get_ceoca_and_mining_news',
+            description: 'Consulta discusiones recientes sobre $CGNT en CEO.CA y noticias recientes de Copper Giant / Mocoa / minería.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'compare_mining_peers',
+            description: 'Compara el rendimiento bursátil en vivo de CGNT.V contra pares mineros de cobre (COPJ, FCX, LUN.TO, NGEX.TO, SLS.TO) y Copper Spot (HG=F).',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'export_contacts_csv',
+            description: 'Exporta un segmento de contactos del CRM a un archivo CSV y lo sube directo al hilo de Slack.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                investorType: { type: SchemaType.STRING },
+                stage: { type: SchemaType.STRING },
+                location: { type: SchemaType.STRING },
+              },
+            },
+          },
+          {
+            name: 'generate_meeting_minutes',
+            description: 'Convierte apuntes o transcripción de una reunión en una minuta ejecutiva con acuerdos y crea tareas de seguimiento en el CRM.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                title: { type: SchemaType.STRING },
+                rawNotes: { type: SchemaType.STRING },
+                contactName: { type: SchemaType.STRING },
+              },
+              required: ['title', 'rawNotes'],
+            },
+          },
+          {
+            name: 'schedule_dm_reminder',
+            description: 'Programa un recordatorio personal por mensaje directo (DM) en Slack para el usuario actual.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                reminderText: { type: SchemaType.STRING },
+                minutesFromNow: { type: SchemaType.NUMBER },
+              },
+              required: ['reminderText'],
+            },
+          },
+          {
+            name: 'get_brevo_campaign_engagement',
+            description: 'Consulta métricas detalladas de aperturas, clics, rebotes y contactos recientes en Brevo.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
         ],
       },
     ],
@@ -627,12 +730,12 @@ ${factsBlock}
 
 REGLAS:
 1. Usa SIEMPRE las herramientas disponibles para consultar o modificar datos reales; nunca inventes cifras, precios ni contactos.
-2. Si preguntan por acciones, bolsa, CGNT, cobre, oro o mercado, SIEMPRE llama a \`get_live_market_report\`.
-3. Si te piden un "brief" de alguien, llama a \`search_contacts\` (y si hace falta \`search_ghl_live\`) y entrega un resumen ejecutivo pre-reunión.
-4. Si te piden enviar la presentación corporativa o deck a alguien, usa \`send_corporate_presentation\`.
-5. Si te piden redactar un follow-up, consulta \`search_contacts\` primero para personalizarlo con su etapa y notas reales.
-6. Si te piden registrar o actualizar un contacto, usa \`create_or_update_contact\` (sincroniza CRM + GHL + Brevo).
-7. Si te piden métricas web, SEO o Brevo, usa \`get_web_intelligence_and_brevo\`. Si piden agenda/reuniones, usa \`get_calendar_events\` o \`create_calendar_event\`. Si piden reporte PDF, usa \`generate_ir_pdf_report\`.
+2. Si preguntan por acciones, bolsa, CGNT, cobre, oro o mercado, llama a \`get_live_market_report\`; si piden comparar contra pares mineros, llama a \`compare_mining_peers\`; si piden CEO.CA o noticias mineras, llama a \`get_ceoca_and_mining_news\`.
+3. Si te piden un "brief" de alguien, llama a \`search_contacts\` (y si hace falta \`search_ghl_live\`). Si piden agregar una nota a un contacto, usa \`add_contact_note\`.
+4. Si piden listar o completar tareas, usa \`list_tasks\` o \`complete_task\`. Si piden minuta de reunión, usa \`generate_meeting_minutes\`.
+5. Si piden enviar la presentación corporativa, usa \`send_corporate_presentation\`. Si piden exportar contactos en CSV, usa \`export_contacts_csv\`.
+6. Si piden recordar algo por DM, usa \`schedule_dm_reminder\`. Si piden quién abrió/hizo clic en Brevo, usa \`get_brevo_campaign_engagement\`.
+7. Si piden traducir textos EN <-> ES, aplica terminología técnica minera oficial NI 43-101 (porphyry, CuEq, indicated/inferred resources, drill hole).
 8. IMPORTANTE DE FORMATO SLACK: Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.`;
 
   try {
@@ -898,6 +1001,201 @@ REGLAS:
             ghlConfigured: Boolean(process.env.GHL_PRIVATE_TOKEN),
             brevoConfigured: Boolean(process.env.BREVO_API_KEY),
           };
+        } else if (call.name === 'list_tasks') {
+          const tasks = await prisma.task.findMany({
+            where: { status: { not: 'COMPLETED' } },
+            orderBy: { dueDate: 'asc' },
+            take: 12,
+            select: { id: true, title: true, priority: true, status: true, dueDate: true },
+          });
+          resultData = { count: tasks.length, tasks };
+        } else if (call.name === 'complete_task') {
+          const q = String(args.query || '').trim();
+          const task = await prisma.task.findFirst({
+            where: { status: { not: 'COMPLETED' }, title: { contains: q } },
+            orderBy: { createdAt: 'desc' },
+          });
+          if (!task) {
+            resultData = { completed: false, error: `No encontré tarea pendiente con "${q}".` };
+          } else {
+            await prisma.task.update({ where: { id: task.id }, data: { status: 'COMPLETED' } });
+            resultData = { completed: true, title: task.title };
+          }
+        } else if (call.name === 'add_contact_note') {
+          const q = String(args.contactQuery || '').trim();
+          const noteText = String(args.note || '').trim();
+          const contact = await prisma.contact.findFirst({
+            where: { OR: [{ name: { contains: q } }, { company: { contains: q } }, { email: { contains: q } }] },
+          });
+          if (!contact) {
+            resultData = { added: false, error: `No encontré contacto "${q}".` };
+          } else {
+            await prisma.timelineActivity.create({
+              data: {
+                contactId: contact.id,
+                type: 'NOTE',
+                title: `Nota desde Slack (${userInfo.name})`,
+                description: noteText,
+              },
+            });
+            await prisma.contact.update({
+              where: { id: contact.id },
+              data: { notes: contact.notes ? `${contact.notes}\n• ${noteText}` : noteText },
+            });
+            resultData = { added: true, contact: contact.name, note: noteText };
+          }
+        } else if (call.name === 'get_ceoca_and_mining_news') {
+          const [ceocaRes, newsRes] = await Promise.all([
+            fetch('https://ceo.ca/cgnt', { headers: { 'User-Agent': 'Mozilla/5.0' } })
+              .then(async (r) => (r.ok ? (await r.text()).slice(0, 12000) : ''))
+              .catch(() => ''),
+            fetch('https://news.google.com/rss/search?q=%22Copper+Giant%22+OR+%22Mocoa+copper%22&hl=en-US&gl=US&ceid=US:en')
+              .then(async (r) => (r.ok ? await r.text() : ''))
+              .catch(() => ''),
+          ]);
+          const newsTitles = Array.from(newsRes.matchAll(/<title><!\[CDATA\[(.*?)\]\]><\/title>|<title>(.*?)<\/title>/g))
+            .map((m) => m[1] || m[2])
+            .filter((t) => t && !t.includes('Google News'))
+            .slice(0, 6);
+          const ceocaMsgs = Array.from(ceocaRes.matchAll(/"body":"([^"]{15,220})"/g))
+            .map((m) => m[1].replace(/\\n/g, ' '))
+            .slice(0, 5);
+          resultData = {
+            ceocaUrl: 'https://ceo.ca/cgnt',
+            ceocaRecentMentions: ceocaMsgs,
+            googleNewsHeadlines: newsTitles,
+          };
+        } else if (call.name === 'compare_mining_peers') {
+          const peers = ['CGNT.V', 'COPJ', 'FCX', 'LUN.TO', 'NGEX.TO', 'SLS.TO', 'HG=F'];
+          const comparison = await Promise.all(
+            peers.map(async (sym) => {
+              try {
+                const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=2d`, {
+                  headers: { 'User-Agent': 'Mozilla/5.0' },
+                });
+                if (!r.ok) return { sym, error: `HTTP ${r.status}` };
+                const j = await r.json();
+                const meta = j?.chart?.result?.[0]?.meta;
+                const price = meta?.regularMarketPrice;
+                const prev = meta?.chartPreviousClose || meta?.previousClose;
+                const pct = price && prev ? (((price - prev) / prev) * 100).toFixed(2) : null;
+                return { sym, price, currency: meta?.currency, changePct: pct ? `${Number(pct) >= 0 ? '+' : ''}${pct}%` : 'N/A' };
+              } catch (e: any) {
+                return { sym, error: e?.message };
+              }
+            })
+          );
+          resultData = { comparison };
+        } else if (call.name === 'export_contacts_csv') {
+          const contacts = await prisma.contact.findMany({
+            where: {
+              ...(args.investorType ? { investorType: { contains: String(args.investorType) } } : {}),
+              ...(args.stage ? { stage: { contains: String(args.stage) } } : {}),
+              ...(args.location ? { location: { contains: String(args.location) } } : {}),
+            },
+            orderBy: { leadScore: 'desc' },
+            take: 250,
+            select: { name: true, company: true, title: true, email: true, phone: true, investorType: true, stage: true, location: true, leadScore: true },
+          });
+          const escapeCsv = (v: any) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+          const header = 'Name,Company,Title,Email,Phone,InvestorType,Stage,Location,LeadScore';
+          const rows = contacts.map((c) =>
+            [c.name, c.company, c.title, c.email, c.phone, c.investorType, c.stage, c.location, c.leadScore].map(escapeCsv).join(',')
+          );
+          const csvBuf = Buffer.from([header, ...rows].join('\n'), 'utf8');
+          const up = await uploadSlackFile({
+            channel: event.channel,
+            threadTs,
+            filename: `CopperGiant_Contacts_${new Date().toISOString().slice(0, 10)}.csv`,
+            contentBuffer: csvBuf,
+            title: `Exportación CRM (${contacts.length} contactos)`,
+            initialComment: `📊 Exportación lista: *${contacts.length}* contactos.`,
+          });
+          resultData = { exportedCount: contacts.length, uploaded: up.ok, error: up.error };
+        } else if (call.name === 'generate_meeting_minutes') {
+          const rawNotes = String(args.rawNotes || '').trim();
+          const title = String(args.title || 'Reunión Copper Giant').trim();
+          let minutesText = rawNotes;
+          let actionItems: string[] = [];
+          if (genAI) {
+            try {
+              const m = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+              const res = await m.generateContent(
+                `Convierte estos apuntes en una minuta ejecutiva JSON con claves "summary" (resumen + acuerdos en texto limpio) y "actionItems" (array de strings con tareas concretas):\nTítulo: ${title}\nApuntes:\n${rawNotes}`
+              );
+              const txt = res.response.text() || '';
+              const match = txt.match(/\{[\s\S]*\}/);
+              if (match) {
+                const parsed = JSON.parse(match[0]);
+                if (parsed.summary) minutesText = String(parsed.summary);
+                if (Array.isArray(parsed.actionItems)) actionItems = parsed.actionItems.map(String).slice(0, 5);
+              }
+            } catch {}
+          }
+          for (const item of actionItems) {
+            await prisma.task.create({
+              data: {
+                tenantId: COPPER_GIANT_TENANT_ID,
+                title: `[Minuta] ${item.slice(0, 120)}`,
+                description: `Generado de minuta "${title}" por ${userInfo.name}`,
+                priority: 'High',
+                dueDate: new Date(Date.now() + 48 * 60 * 60 * 1000),
+              },
+            }).catch(() => {});
+          }
+          if (args.contactName) {
+            const c = await prisma.contact.findFirst({ where: { name: { contains: String(args.contactName) } } });
+            if (c) {
+              await prisma.timelineActivity.create({
+                data: { contactId: c.id, type: 'MEETING_NOTE', title: `Minuta: ${title}`, description: minutesText.slice(0, 1000) },
+              }).catch(() => {});
+            }
+          }
+          resultData = { title, minutes: minutesText, tasksCreated: actionItems };
+        } else if (call.name === 'schedule_dm_reminder') {
+          const mins = Math.max(1, Number(args.minutesFromNow || 60));
+          const due = new Date(Date.now() + mins * 60 * 1000);
+          const text = String(args.reminderText || '').trim();
+          const slackUid = String(event.user || '');
+          await prisma.task.create({
+            data: {
+              tenantId: COPPER_GIANT_TENANT_ID,
+              title: `[REMINDER:${slackUid}] ${text.slice(0, 120)}`,
+              description: `Recordatorio DM solicitado por ${userInfo.name}`,
+              priority: 'Medium',
+              dueDate: due,
+            },
+          });
+          resultData = { scheduled: true, reminderText: text, dueAtIso: due.toISOString(), slackUserId: slackUid };
+        } else if (call.name === 'get_brevo_campaign_engagement') {
+          if (!process.env.BREVO_API_KEY) {
+            resultData = { error: 'BREVO_API_KEY no configurada' };
+          } else {
+            const [campRes, contactsRes] = await Promise.all([
+              fetch('https://api.brevo.com/v3/emailCampaigns?limit=5&sort=desc', {
+                headers: { 'api-key': process.env.BREVO_API_KEY, Accept: 'application/json' },
+              }).then((r) => r.ok ? r.json() : null).catch(() => null),
+              fetch('https://api.brevo.com/v3/contacts?limit=10&sort=desc', {
+                headers: { 'api-key': process.env.BREVO_API_KEY, Accept: 'application/json' },
+              }).then((r) => r.ok ? r.json() : null).catch(() => null),
+            ]);
+            resultData = {
+              campaigns: (campRes?.campaigns || []).map((c: any) => ({
+                name: c.name,
+                status: c.status,
+                sent: c.statistics?.globalStats?.sent,
+                uniqueViews: c.statistics?.globalStats?.uniqueViews,
+                clicks: c.statistics?.globalStats?.uniqueClicks,
+                hardBounces: c.statistics?.globalStats?.hardBounces,
+                complaints: c.statistics?.globalStats?.complaints,
+              })),
+              recentBrevoContacts: (contactsRes?.contacts || []).map((c: any) => ({
+                email: c.email,
+                createdAt: c.createdAt,
+                emailBlacklisted: c.emailBlacklisted,
+              })),
+            };
+          }
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);

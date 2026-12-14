@@ -8,6 +8,7 @@ export const SLACK_CHANNELS = {
   alerts: () => process.env.SLACK_ALERTS_CHANNEL_ID || 'C0CS8RU2L5T', // #alertas-argus
   leads: () => process.env.SLACK_LEADS_CHANNEL_ID || 'C0CS8RZLF6Z',   // #crm-leads
   music: () => process.env.SLACK_MUSIC_CHANNEL_ID || 'C0CS8R9PYCB',   // #musica-y-vibe
+  social: () => process.env.SLACK_SOCIAL_CHANNEL_ID || 'C0CT92RU8AU', // #ia-contenido-social
 };
 
 export function isSlackConfigured(): boolean {

@@ -35,6 +35,33 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: true, mode, newLeads7d, meetings7d, totalDeals, openTasks });
     }
 
+    if (mode === 'reminders') {
+      const now = new Date();
+      const dueReminders = await prisma.task.findMany({
+        where: {
+          status: { not: 'COMPLETED' },
+          title: { startsWith: '[REMINDER:' },
+          dueDate: { lte: now },
+        },
+        take: 20,
+      });
+      let sentCount = 0;
+      for (const r of dueReminders) {
+        const m = r.title.match(/^\[REMINDER:([A-Z0-9]+)\]\s*(.+)$/);
+        if (m) {
+          const slackUserId = m[1];
+          const reminderText = m[2];
+          await postSlackMessage({
+            channel: slackUserId,
+            text: `⏰ *Recordatorio de Olimpo:*\n${reminderText}`,
+          });
+          await prisma.task.update({ where: { id: r.id }, data: { status: 'COMPLETED' } });
+          sentCount++;
+        }
+      }
+      return NextResponse.json({ success: true, mode, sentCount });
+    }
+
     if (mode === 'followups') {
       const fiveDaysAgo = new Date(Date.now() - 5 * 24 * 60 * 60 * 1000);
       const staleContacts = await prisma.contact.findMany({
