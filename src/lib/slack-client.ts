@@ -158,6 +158,33 @@ export async function fetchSlackMessage(channel: string, ts: string): Promise<{ 
   }
 }
 
+export async function fetchSlackThreadHistory(
+  channel: string,
+  threadTs: string,
+  limit = 12
+): Promise<Array<{ text: string; isBot: boolean; ts: string }>> {
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token || !channel || !threadTs) return [];
+
+  try {
+    const res = await fetch(
+      `${SLACK_API_BASE}/conversations.replies?channel=${encodeURIComponent(channel)}&ts=${encodeURIComponent(threadTs)}&limit=${limit}`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const data = await res.json();
+    if (!data?.ok || !Array.isArray(data?.messages)) return [];
+    return data.messages
+      .filter((m: any) => m?.text)
+      .map((m: any) => ({
+        text: String(m.text).replace(/<@[A-Z0-9]+>/g, '').trim(),
+        isBot: Boolean(m.bot_id || m.subtype === 'bot_message'),
+        ts: String(m.ts || ''),
+      }));
+  } catch {
+    return [];
+  }
+}
+
 export async function downloadSlackFile(urlPrivateDownload: string): Promise<Buffer | null> {
   const token = process.env.SLACK_BOT_TOKEN;
   if (!token || !urlPrivateDownload) return null;

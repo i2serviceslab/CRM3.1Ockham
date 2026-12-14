@@ -9,6 +9,7 @@ import {
   addSlackReaction,
   downloadSlackFile,
   fetchSlackMessage,
+  fetchSlackThreadHistory,
   getSlackUserInfo,
   notifySlackLeads,
   postSlackMessage,
@@ -739,9 +740,31 @@ REGLAS:
 8. IMPORTANTE DE FORMATO SLACK: Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.`;
 
   try {
-    const chat = model.startChat({
-      history: [{ role: 'user', parts: [{ text: systemPrompt }] }],
-    });
+    const threadMessages = event.thread_ts
+      ? (await fetchSlackThreadHistory(event.channel, event.thread_ts, 12)).filter((m) => m.ts !== event.ts && m.text)
+      : [];
+
+    const chatHistory: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [
+      { role: 'user', parts: [{ text: systemPrompt }] },
+      { role: 'model', parts: [{ text: 'Entendido. Opero como Olimpo con tus herramientas en vivo y formato Slack.' }] },
+    ];
+
+    for (const m of threadMessages) {
+      const roleForTurn: 'user' | 'model' = m.isBot ? 'model' : 'user';
+      const last = chatHistory[chatHistory.length - 1];
+      if (last && last.role === roleForTurn) {
+        last.parts[0].text += `\n${m.text}`;
+      } else {
+        chatHistory.push({ role: roleForTurn, parts: [{ text: m.text }] });
+      }
+    }
+
+    // Gemini requires history to end with 'model' before calling sendMessage()
+    if (chatHistory[chatHistory.length - 1]?.role === 'user') {
+      chatHistory.push({ role: 'model', parts: [{ text: 'Continuemos.' }] });
+    }
+
+    const chat = model.startChat({ history: chatHistory });
     let response = await chat.sendMessage(rawText);
 
     for (let i = 0; i < 4; i++) {
