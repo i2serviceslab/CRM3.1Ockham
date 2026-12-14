@@ -327,6 +327,76 @@ async function generateAndUploadIrPdf(channel: string, threadTs: string): Promis
   return up.ok ? 'PDF generado y subido al hilo de Slack.' : `Error subiendo PDF: ${up.error}`;
 }
 
+const RADIO_STATIONS = [
+  { key: 'lofi', label: '☕ Lofi Hip Hop Radio 24/7 (Lofi Girl)', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk' },
+  { key: 'synthwave', label: '⚡ Synthwave / Chillout Radio 24/7', url: 'https://www.youtube.com/watch?v=4xDzrJKXOOY' },
+  { key: 'focus', label: '🧠 Deep Focus / Ambient Work 24/7', url: 'https://www.youtube.com/watch?v=4oStw0r33so' },
+  { key: 'jazz', label: '🎷 Coffee Shop Jazz Radio 24/7', url: 'https://www.youtube.com/watch?v=fEvM-OUbaKs' },
+  { key: 'rock', label: '🎸 Classic Rock & Blues Mix', url: 'https://www.youtube.com/watch?v=1tB6K4gK8vE' },
+];
+
+async function searchYouTubeTrack(query: string): Promise<{ title: string; url: string } | null> {
+  try {
+    const res = await fetch(`https://www.youtube.com/results?search_query=${encodeURIComponent(query)}`, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36',
+        'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8',
+      },
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const match = html.match(/"videoRenderer":\{"videoId":"([a-zA-Z0-9_-]{11})"[\s\S]*?"title":\{"runs":\[\{"text":"([^"]+)"/);
+    if (!match) {
+      const idOnly = html.match(/"videoId":"([a-zA-Z0-9_-]{11})"/);
+      if (!idOnly) return null;
+      return { title: query, url: `https://www.youtube.com/watch?v=${idOnly[1]}` };
+    }
+    return { title: match[2], url: `https://www.youtube.com/watch?v=${match[1]}` };
+  } catch {
+    return null;
+  }
+}
+
+async function handleSlackDjRequest(rawText: string, channel: string, requester: string) {
+  const cleaned = rawText
+    .replace(/^(olimpo|dj|pon|reproduce|busca|pide|toca|cambia|quiero escuchar|ponme)\s+/i, '')
+    .trim();
+  const lower = cleaned.toLowerCase();
+
+  // Check curated 24/7 stations first if asking for station/genre/random
+  if (!cleaned || ['emisora', 'radio', 'cambia', 'siguiente', 'random', 'aleatorio', 'musica', 'música'].includes(lower)) {
+    const pick = RADIO_STATIONS[Math.floor(Math.random() * RADIO_STATIONS.length)];
+    await postSlackMessage({
+      channel,
+      text: `🎧 *DJ Olimpo (Pedido de ${requester}):* ${pick.label}\n${pick.url}`,
+    });
+    return;
+  }
+
+  const preset = RADIO_STATIONS.find((s) => lower === s.key || lower === `${s.key} radio`);
+  if (preset) {
+    await postSlackMessage({
+      channel,
+      text: `🎧 *DJ Olimpo (Pedido de ${requester}):* ${preset.label}\n${preset.url}`,
+    });
+    return;
+  }
+
+  const found = await searchYouTubeTrack(cleaned);
+  if (found) {
+    await postSlackMessage({
+      channel,
+      text: `🎵 *DJ Olimpo (Pedido de ${requester}):* ${found.title}\n${found.url}`,
+    });
+  } else {
+    const fallback = RADIO_STATIONS[0];
+    await postSlackMessage({
+      channel,
+      text: `🎧 No encontré resultados exactos para _"${cleaned}"_, pero te dejo la emisora en vivo:\n${fallback.label}\n${fallback.url}`,
+    });
+  }
+}
+
 export async function handleSlackMessageEvent(event: {
   channel: string;
   channel_type?: string;
@@ -340,11 +410,23 @@ export async function handleSlackMessageEvent(event: {
   const isMention = event.type === 'app_mention';
   const isDirectMsg = event.type === 'message' && event.channel_type === 'im';
   const isTeamChannel = String(event.channel || '') === SLACK_CHANNELS.team();
+  const isMusicChannel = String(event.channel || '') === SLACK_CHANNELS.music();
   const threadTs = event.thread_ts || event.ts;
 
   const userInfo = await getSlackUserInfo(event.user);
   const role = await resolveCrmRole(userInfo);
   const rawText = String(event.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
+
+  // 0. DJ Olimpo in #musica-y-vibe (ignore plain YouTube links pasted by users)
+  if (isMusicChannel && rawText && !/https?:\/\/(www\.)?(youtube\.com|youtu\.be|open\.spotify\.com)/i.test(rawText)) {
+    const isDjTrigger =
+      isMention ||
+      /^(pon|ponme|reproduce|busca|dj|radio|emisora|cambia|música|musica|quiero|lofi|synthwave|focus|jazz|rock)/i.test(rawText);
+    if (isDjTrigger) {
+      await handleSlackDjRequest(rawText, event.channel, userInfo.name);
+      return;
+    }
+  }
 
   // 1. Handle attached business cards or audio voice notes
   if (Array.isArray(event.files) && event.files.length > 0 && (isMention || isDirectMsg || isTeamChannel)) {

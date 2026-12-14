@@ -7,6 +7,7 @@ export const SLACK_CHANNELS = {
   team: () => process.env.SLACK_TEAM_CHANNEL_ID || 'C0CSDUR2RB4',     // #olimpo-equipo
   alerts: () => process.env.SLACK_ALERTS_CHANNEL_ID || 'C0CS8RU2L5T', // #alertas-argus
   leads: () => process.env.SLACK_LEADS_CHANNEL_ID || 'C0CS8RZLF6Z',   // #crm-leads
+  music: () => process.env.SLACK_MUSIC_CHANNEL_ID || 'C0CS8R9PYCB',   // #musica-y-vibe
 };
 
 export function isSlackConfigured(): boolean {
@@ -93,6 +94,8 @@ export async function postSlackMessage(params: {
       body: JSON.stringify({
         channel: params.channel,
         text: params.text,
+        unfurl_links: true,
+        unfurl_media: true,
         ...(params.threadTs ? { thread_ts: params.threadTs } : {}),
         ...(params.blocks ? { blocks: params.blocks } : {}),
       }),
