@@ -4,7 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { COPPER_GIANT_TENANT_ID } from '@/lib/auth';
 import { parseCardImage } from '@/lib/card-ocr';
 import { getCopperFactsPromptBlock } from '@/lib/copper-facts';
-import { getGhlEcosystemSummary, syncContactToBrevo, upsertContactToGhl } from '@/lib/ghl';
+import { getGhlConfig, getGhlEcosystemSummary, ghlFetch, syncContactToBrevo, upsertContactToGhl } from '@/lib/ghl';
 import {
   addSlackReaction,
   downloadSlackFile,
@@ -15,6 +15,13 @@ import {
   SLACK_CHANNELS,
   uploadSlackFile,
 } from '@/lib/slack-client';
+
+function formatForSlackMrkdwn(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, '*$1*')
+    .replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
+    .replace(/^\*\s+/gm, '• ');
+}
 
 const geminiKey = process.env.GEMINI_API_KEY || '';
 const genAI = geminiKey ? new GoogleGenerativeAI(geminiKey) : null;
@@ -555,6 +562,60 @@ export async function handleSlackMessageEvent(event: {
             description: 'Lista los roadshows y conferencias activas en el CRM.',
             parameters: { type: SchemaType.OBJECT, properties: {} },
           },
+          {
+            name: 'get_live_market_report',
+            description: 'Obtiene cotizaciones bursátiles y de commodities en vivo (TSXV: CGNT, OTCQX: CGNRF, Cobre HG=F, Oro GC=F, Plata SI=F, ETF COPJ) y estado del mercado.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'send_corporate_presentation',
+            description: 'Envía por correo electrónico vía Brevo la Presentación Corporativa oficial de Copper Giant a un contacto o email específico y lo registra en el CRM.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                email: { type: SchemaType.STRING },
+                name: { type: SchemaType.STRING },
+              },
+              required: ['email'],
+            },
+          },
+          {
+            name: 'get_web_intelligence_and_brevo',
+            description: 'Consulta métricas en vivo de coppergiant.com (SEO radar, intención de inversores, tráfico) y estadísticas de campañas de Brevo.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'get_calendar_events',
+            description: 'Lista las próximas reuniones y eventos en el calendario del CRM.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'create_calendar_event',
+            description: 'Agenda una nueva reunión en el calendario del CRM con enlace de videollamada.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                title: { type: SchemaType.STRING },
+                startTimeIso: { type: SchemaType.STRING },
+                attendees: { type: SchemaType.STRING },
+              },
+              required: ['title', 'startTimeIso'],
+            },
+          },
+          {
+            name: 'search_ghl_live',
+            description: 'Busca contactos u oportunidades directamente en GoHighLevel en tiempo real.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: { query: { type: SchemaType.STRING } },
+              required: ['query'],
+            },
+          },
+          {
+            name: 'get_system_health',
+            description: 'Verifica en vivo la salud de la infraestructura: CRM DB, portal coppergiant.com, GoHighLevel y Brevo.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
         ],
       },
     ],
@@ -565,12 +626,14 @@ Usuario actual: ${userInfo.name} (Rol CRM: ${role}).
 ${factsBlock}
 
 REGLAS:
-1. Usa SIEMPRE las herramientas disponibles para consultar o modificar datos reales; nunca inventes cifras ni contactos.
-2. Si te piden un "brief" de alguien, llama a \`search_contacts\` y entrega un resumen ejecutivo pre-reunión.
-3. Si te piden redactar un follow-up, consulta \`search_contacts\` primero para personalizarlo con su etapa y notas reales.
-4. Si te piden registrar o actualizar un contacto, usa \`create_or_update_contact\` (sincroniza CRM + GHL + Brevo).
-5. Si te piden reporte PDF, usa \`generate_ir_pdf_report\`.
-6. Responde de forma concisa y estructurada con formato Slack (*negritas*, viñetas).`;
+1. Usa SIEMPRE las herramientas disponibles para consultar o modificar datos reales; nunca inventes cifras, precios ni contactos.
+2. Si preguntan por acciones, bolsa, CGNT, cobre, oro o mercado, SIEMPRE llama a \`get_live_market_report\`.
+3. Si te piden un "brief" de alguien, llama a \`search_contacts\` (y si hace falta \`search_ghl_live\`) y entrega un resumen ejecutivo pre-reunión.
+4. Si te piden enviar la presentación corporativa o deck a alguien, usa \`send_corporate_presentation\`.
+5. Si te piden redactar un follow-up, consulta \`search_contacts\` primero para personalizarlo con su etapa y notas reales.
+6. Si te piden registrar o actualizar un contacto, usa \`create_or_update_contact\` (sincroniza CRM + GHL + Brevo).
+7. Si te piden métricas web, SEO o Brevo, usa \`get_web_intelligence_and_brevo\`. Si piden agenda/reuniones, usa \`get_calendar_events\` o \`create_calendar_event\`. Si piden reporte PDF, usa \`generate_ir_pdf_report\`.
+8. IMPORTANTE DE FORMATO SLACK: Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.`;
 
   try {
     const chat = model.startChat({
@@ -712,6 +775,129 @@ REGLAS:
             include: { meetings: true },
           });
           resultData = { roadshows };
+        } else if (call.name === 'get_live_market_report') {
+          const symbols = [
+            { sym: 'CGNT.V', label: 'TSXV: CGNT (Copper Giant)' },
+            { sym: 'CGNRF', label: 'OTCQX: CGNRF (Copper Giant)' },
+            { sym: 'HG=F', label: 'Copper Spot / Futures ($/Lb)' },
+            { sym: 'GC=F', label: 'Gold Spot ($/Oz)' },
+            { sym: 'SI=F', label: 'Silver Spot ($/Oz)' },
+            { sym: 'COPJ', label: 'Sprott Junior Copper Miners ETF' },
+          ];
+          const quotes = await Promise.all(
+            symbols.map(async (s) => {
+              try {
+                const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s.sym)}?interval=1d&range=2d`, {
+                  headers: { 'User-Agent': 'Mozilla/5.0' },
+                });
+                if (!r.ok) return { symbol: s.label, error: `HTTP ${r.status}` };
+                const j = await r.json();
+                const meta = j?.chart?.result?.[0]?.meta;
+                const price = meta?.regularMarketPrice;
+                const prev = meta?.chartPreviousClose || meta?.previousClose;
+                const chgPct = price && prev ? (((price - prev) / prev) * 100).toFixed(2) : null;
+                return {
+                  symbol: s.label,
+                  price,
+                  currency: meta?.currency || 'USD',
+                  changePercent: chgPct ? `${Number(chgPct) >= 0 ? '+' : ''}${chgPct}%` : 'N/A',
+                  marketState: meta?.marketState || 'UNKNOWN',
+                };
+              } catch (e: any) {
+                return { symbol: s.label, error: e?.message };
+              }
+            })
+          );
+          resultData = { fetchedAt: new Date().toISOString(), quotes };
+        } else if (call.name === 'send_corporate_presentation') {
+          const brevoKey = process.env.BREVO_API_KEY;
+          const targetEmail = String(args.email || '').trim().toLowerCase();
+          const targetName = String(args.name || targetEmail.split('@')[0] || 'Investor').trim();
+          if (!brevoKey || !targetEmail) {
+            resultData = { sent: false, error: !brevoKey ? 'BREVO_API_KEY no configurada' : 'Email requerido' };
+          } else {
+            const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+              method: 'POST',
+              headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+              body: JSON.stringify({
+                sender: { name: 'Copper Giant Resources Corp.', email: 'info@coppergiant.com' },
+                to: [{ email: targetEmail, name: targetName }],
+                subject: 'Copper Giant Resources Corp. (TSXV: CGNT) — Corporate Presentation',
+                htmlContent: `<p>Dear ${targetName},</p><p>Thank you for your interest in <strong>Copper Giant Resources Corp.</strong> (TSXV: CGNT | OTCQX: CGNRF).</p><p>You can access our latest Corporate Presentation and Mocoa Cu-Mo Project overview on our investor portal: <a href="https://coppergiant.com">https://coppergiant.com</a>.</p><p>Best regards,<br/>Copper Giant Investor Relations</p>`,
+              }),
+            });
+            const ok = res.ok;
+            const matched = await prisma.contact.findFirst({ where: { email: targetEmail } });
+            if (matched && ok) {
+              await prisma.timelineActivity.create({
+                data: {
+                  contactId: matched.id,
+                  type: 'EMAIL',
+                  title: 'Presentación Corporativa enviada desde Slack',
+                  description: `Enviada vía Brevo a ${targetEmail} por solicitud de ${userInfo.name}.`,
+                },
+              }).catch(() => {});
+            }
+            resultData = { sent: ok, status: res.status, to: targetEmail };
+          }
+        } else if (call.name === 'get_web_intelligence_and_brevo') {
+          const webBase = (process.env.COPPERGIANT_WEB_URL || 'https://coppergiant.com').replace(/\/$/, '');
+          const [intentRes, omniRes, brevoRes] = await Promise.all([
+            fetch(`${webBase}/api/investor-intent`).then((r) => r.ok ? r.json() : null).catch(() => null),
+            fetch(`${webBase}/api/omnichannel-stats`).then((r) => r.ok ? r.json() : null).catch(() => null),
+            process.env.BREVO_API_KEY
+              ? fetch('https://api.brevo.com/v3/emailCampaigns?limit=5&sort=desc', {
+                  headers: { 'api-key': process.env.BREVO_API_KEY, Accept: 'application/json' },
+                }).then((r) => r.ok ? r.json() : null).catch(() => null)
+              : Promise.resolve(null),
+          ]);
+          resultData = { webUrl: webBase, investorIntent: intentRes, omnichannel: omniRes, brevoCampaigns: brevoRes?.campaigns?.slice(0, 3) || [] };
+        } else if (call.name === 'get_calendar_events') {
+          const events = await prisma.calendarEvent.findMany({
+            where: { startTime: { gte: new Date(Date.now() - 12 * 60 * 60 * 1000) } },
+            orderBy: { startTime: 'asc' },
+            take: 10,
+          });
+          resultData = { count: events.length, events };
+        } else if (call.name === 'create_calendar_event') {
+          const start = new Date(args.startTimeIso || Date.now() + 24 * 60 * 60 * 1000);
+          const end = new Date(start.getTime() + 30 * 60 * 1000);
+          const evt = await prisma.calendarEvent.create({
+            data: {
+              tenantId: COPPER_GIANT_TENANT_ID,
+              title: String(args.title),
+              startTime: start,
+              endTime: end,
+              location: 'Jitsi IR Video Room',
+              meetingUrl: `https://meet.jit.si/CopperGiant-IR-${Date.now().toString().slice(-6)}`,
+              syncSource: 'SLACK',
+              attendees: String(args.attendees || userInfo.name),
+            },
+          });
+          resultData = { created: true, event: evt };
+        } else if (call.name === 'search_ghl_live') {
+          const { locationId } = getGhlConfig();
+          const q = String(args.query || '').trim();
+          const [contactsRes, oppsRes] = await Promise.all([
+            ghlFetch(`/contacts/?locationId=${locationId}&query=${encodeURIComponent(q)}&limit=5`).catch(() => null),
+            ghlFetch(`/opportunities/search?location_id=${locationId}&limit=10`).catch(() => null),
+          ]);
+          resultData = {
+            ghlContacts: contactsRes?.body?.contacts || [],
+            ghlOpportunities: oppsRes?.body?.opportunities || [],
+          };
+        } else if (call.name === 'get_system_health') {
+          const [contactsCount, webOk] = await Promise.all([
+            prisma.contact.count(),
+            fetch('https://coppergiant.com', { method: 'HEAD' }).then((r) => r.ok).catch(() => false),
+          ]);
+          resultData = {
+            crmDb: 'OK',
+            contactsCount,
+            webCopperGiant: webOk ? 'ONLINE' : 'CHECK',
+            ghlConfigured: Boolean(process.env.GHL_PRIVATE_TOKEN),
+            brevoConfigured: Boolean(process.env.BREVO_API_KEY),
+          };
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
@@ -719,7 +905,7 @@ REGLAS:
       response = await chat.sendMessage(toolResponses.join('\n\n'));
     }
 
-    const replyText = response.response.text()?.trim() || 'Listo.';
+    const replyText = formatForSlackMrkdwn(response.response.text()?.trim() || 'Listo.');
     await postSlackMessage({ channel: event.channel, threadTs, text: replyText });
   } catch (err: any) {
     console.error('[Slack Copilot] Error:', err?.message);
