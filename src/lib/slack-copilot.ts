@@ -357,43 +357,73 @@ async function searchYouTubeTrack(query: string): Promise<{ title: string; url: 
   }
 }
 
+const RADIO_URL = 'https://copper-giant-crm-3-ockham.wu48i0.easypanel.host/radio';
+
+function extractYouTubeId(url: string): string | null {
+  const m = url.match(/(?:v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : null;
+}
+
+async function postDjTrackWithRadioButton(channel: string, label: string, url: string, requester: string) {
+  const videoId = extractYouTubeId(url);
+  if (videoId) {
+    await auditSlackAction('RADIO_TRACK', `${label} (${requester})`, {
+      videoId,
+      title: label,
+      url,
+      requestedBy: requester,
+    });
+  }
+
+  await postSlackMessage({
+    channel,
+    text: `${label} — Pedido de ${requester}\n${url}`,
+    blocks: [
+      {
+        type: 'section',
+        text: {
+          type: 'mrkdwn',
+          text: `🎧 *DJ Olimpo (Pedido de ${requester}):*\n*${label}*\n${url}`,
+        },
+        accessory: {
+          type: 'button',
+          text: {
+            type: 'plain_text',
+            text: '📻 Abrir Radio en Vivo',
+            emoji: true,
+          },
+          url: RADIO_URL,
+          action_id: 'open_live_radio',
+        },
+      },
+    ],
+  });
+}
+
 async function handleSlackDjRequest(rawText: string, channel: string, requester: string) {
   const cleaned = rawText
     .replace(/^(olimpo|dj|pon|reproduce|busca|pide|toca|cambia|quiero escuchar|ponme)\s+/i, '')
     .trim();
   const lower = cleaned.toLowerCase();
 
-  // Check curated 24/7 stations first if asking for station/genre/random
   if (!cleaned || ['emisora', 'radio', 'cambia', 'siguiente', 'random', 'aleatorio', 'musica', 'música'].includes(lower)) {
     const pick = RADIO_STATIONS[Math.floor(Math.random() * RADIO_STATIONS.length)];
-    await postSlackMessage({
-      channel,
-      text: `🎧 *DJ Olimpo (Pedido de ${requester}):* ${pick.label}\n${pick.url}`,
-    });
+    await postDjTrackWithRadioButton(channel, pick.label, pick.url, requester);
     return;
   }
 
   const preset = RADIO_STATIONS.find((s) => lower === s.key || lower === `${s.key} radio`);
   if (preset) {
-    await postSlackMessage({
-      channel,
-      text: `🎧 *DJ Olimpo (Pedido de ${requester}):* ${preset.label}\n${preset.url}`,
-    });
+    await postDjTrackWithRadioButton(channel, preset.label, preset.url, requester);
     return;
   }
 
   const found = await searchYouTubeTrack(cleaned);
   if (found) {
-    await postSlackMessage({
-      channel,
-      text: `🎵 *DJ Olimpo (Pedido de ${requester}):* ${found.title}\n${found.url}`,
-    });
+    await postDjTrackWithRadioButton(channel, found.title, found.url, requester);
   } else {
     const fallback = RADIO_STATIONS[0];
-    await postSlackMessage({
-      channel,
-      text: `🎧 No encontré resultados exactos para _"${cleaned}"_, pero te dejo la emisora en vivo:\n${fallback.label}\n${fallback.url}`,
-    });
+    await postDjTrackWithRadioButton(channel, `${fallback.label} (Sin resultado exacto para "${cleaned}")`, fallback.url, requester);
   }
 }
 

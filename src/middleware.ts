@@ -12,6 +12,7 @@ const PUBLIC_ROUTES = [
   '/api/hermes/webhook',
   '/api/hermes/telegram-webhook',
   '/api/slack/webhook',
+  '/api/radio',
   '/api/media-drive/share/',
   '/api/cron/morning-briefing',
 ];
