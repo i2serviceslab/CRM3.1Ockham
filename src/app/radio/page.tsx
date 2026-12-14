@@ -97,6 +97,9 @@ export default function CopperGiantRadioPage() {
               handleNext();
             }
           },
+          onError: () => {
+            handleNext();
+          },
         },
       });
     } else if (typeof playerRef.current.loadVideoById === 'function') {

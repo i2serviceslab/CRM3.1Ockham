@@ -328,14 +328,14 @@ async function generateAndUploadIrPdf(channel: string, threadTs: string): Promis
 }
 
 const RADIO_STATIONS = [
-  { keys: ['focus', 'concentracion', 'concentración', 'estudio', 'deep', 'deep focus'], label: '🧠 Modo Deep Focus — Ambient & Work 24/7', url: 'https://www.youtube.com/watch?v=4oStw0r33so' },
-  { keys: ['chill', 'relax', 'lofi', 'tranquilo', 'cafe', 'café'], label: '☕ Modo Chill — Lofi Hip Hop 24/7', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk' },
-  { keys: ['energia', 'energía', 'activo', 'productivo', 'synthwave', 'coding'], label: '⚡ Modo Energía — Synthwave & Beats 24/7', url: 'https://www.youtube.com/watch?v=4xDzrJKXOOY' },
-  { keys: ['ejecutivo', 'elegante', 'jazz', 'lounge', 'reunion', 'reunión'], label: '🎩 Modo Ejecutivo — Jazz & Lounge 24/7', url: 'https://www.youtube.com/watch?v=fEvM-OUbaKs' },
-  { keys: ['motivacion', 'motivación', 'viernes', 'rock', 'power', 'arriba'], label: '🔥 Modo Motivación — Classic Rock & Power', url: 'https://www.youtube.com/watch?v=1tB6K4gK8vE' },
-  { keys: ['calma', 'estres', 'estrés', 'piano', 'paz', 'suave'], label: '🌊 Modo Calma — Piano & Anti-Estrés', url: 'https://www.youtube.com/watch?v=lTRiuFIWV54' },
-  { keys: ['flow', 'nocturno', 'house', 'electronica', 'electrónica'], label: '🚀 Modo Flow — Deep House & Electronic 24/7', url: 'https://www.youtube.com/watch?v=36YnV9STBqc' },
-  { keys: ['positivo', 'feliz', 'alegre', 'mañana', 'buena vibra', 'vibra'], label: '☀️ Modo Buena Vibra — Chillhop & Morning Beats', url: 'https://www.youtube.com/watch?v=DWcJFNfaw9c' },
+  { keys: ['focus', 'concentracion', 'concentración', 'estudio', 'deep', 'deep focus'], label: '🧠 Modo Deep Focus — Ambient Study Mix', url: 'https://www.youtube.com/watch?v=4GnVDPD01as' },
+  { keys: ['chill', 'relax', 'lofi', 'tranquilo', 'cafe', 'café'], label: '☕ Modo Chill — Lofi Hip Hop Beats', url: 'https://www.youtube.com/watch?v=n61ULEU7CO0' },
+  { keys: ['energia', 'energía', 'activo', 'productivo', 'synthwave', 'coding'], label: '⚡ Modo Energía — 2049 Synthwave Mix', url: 'https://www.youtube.com/watch?v=S10zEFq_wmg' },
+  { keys: ['ejecutivo', 'elegante', 'jazz', 'lounge', 'reunion', 'reunión'], label: '🎩 Modo Ejecutivo — Smooth Piano Jazz', url: 'https://www.youtube.com/watch?v=MYPVQccHhAQ' },
+  { keys: ['motivacion', 'motivación', 'viernes', 'rock', 'power', 'arriba'], label: '🔥 Modo Motivación — Classic Rock Instrumental', url: 'https://www.youtube.com/watch?v=Wtw0EiiARVg' },
+  { keys: ['calma', 'estres', 'estrés', 'piano', 'paz', 'suave'], label: '🌊 Modo Calma — Relaxing Piano & Ambient', url: 'https://www.youtube.com/watch?v=3NycM9lYdRI' },
+  { keys: ['flow', 'nocturno', 'house', 'electronica', 'electrónica'], label: '🚀 Modo Flow — Chill Deep House Mix', url: 'https://www.youtube.com/watch?v=kLf3drTRhks' },
+  { keys: ['positivo', 'feliz', 'alegre', 'mañana', 'buena vibra', 'vibra'], label: '☀️ Modo Buena Vibra — Slow Mornings Jazzy Beats', url: 'https://www.youtube.com/watch?v=d0MeskbA0ec' },
 ];
 
 async function searchYouTubeTrack(query: string): Promise<{ title: string; url: string } | null> {
