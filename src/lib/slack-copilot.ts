@@ -417,15 +417,10 @@ export async function handleSlackMessageEvent(event: {
   const role = await resolveCrmRole(userInfo);
   const rawText = String(event.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
 
-  // 0. DJ Olimpo in #musica-y-vibe (ignore plain YouTube links pasted by users)
+  // 0. DJ Olimpo in #musica-y-vibe: any text message (that is not a pasted URL) is treated as a song/station request
   if (isMusicChannel && rawText && !/https?:\/\/(www\.)?(youtube\.com|youtu\.be|open\.spotify\.com)/i.test(rawText)) {
-    const isDjTrigger =
-      isMention ||
-      /^(pon|ponme|reproduce|busca|dj|radio|emisora|cambia|música|musica|quiero|lofi|synthwave|focus|jazz|rock)/i.test(rawText);
-    if (isDjTrigger) {
-      await handleSlackDjRequest(rawText, event.channel, userInfo.name);
-      return;
-    }
+    await handleSlackDjRequest(rawText, event.channel, userInfo.name);
+    return;
   }
 
   // 1. Handle attached business cards or audio voice notes
