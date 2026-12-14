@@ -79,6 +79,8 @@ export async function postSlackMessage(params: {
   text: string;
   threadTs?: string;
   blocks?: any[];
+  username?: string;
+  iconEmoji?: string;
 }): Promise<{ ok: boolean; ts?: string; error?: string }> {
   const token = process.env.SLACK_BOT_TOKEN;
   if (!token) {
@@ -99,6 +101,8 @@ export async function postSlackMessage(params: {
         unfurl_media: true,
         ...(params.threadTs ? { thread_ts: params.threadTs } : {}),
         ...(params.blocks ? { blocks: params.blocks } : {}),
+        ...(params.username ? { username: params.username } : {}),
+        ...(params.iconEmoji ? { icon_emoji: params.iconEmoji } : {}),
       }),
     });
     const data = await res.json();

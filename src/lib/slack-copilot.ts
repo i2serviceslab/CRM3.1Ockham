@@ -17,6 +17,50 @@ import {
   uploadSlackFile,
 } from '@/lib/slack-client';
 
+const OLYMPIC_AGENTS = {
+  HERMES: { name: 'Hermes · Orquestador CRM', iconEmoji: ':sparkles:', tag: '🪽 Hermes' },
+  PLUTUS: { name: 'Plutus · Capital & IR', iconEmoji: ':gem:', tag: '💎 Plutus' },
+  ATHENA: { name: 'Athena · Estrategia & NI 43-101', iconEmoji: ':owl:', tag: '🦉 Athena' },
+  ARGUS: { name: 'Argus Panoptes · Centinela 24/7', iconEmoji: ':eye:', tag: '👁️ Argus' },
+  ZEUS: { name: 'Zeus · Estrategia Ejecutiva', iconEmoji: ':zap:', tag: '⚡ Zeus' },
+} as const;
+
+type AgentKey = keyof typeof OLYMPIC_AGENTS;
+
+function resolveInterveningAgents(rawText: string, calledTools: string[]): { primary: typeof OLYMPIC_AGENTS[AgentKey]; summary: string } {
+  const keys = new Set<AgentKey>();
+  const lower = rawText.toLowerCase();
+
+  for (const t of calledTools) {
+    if (['get_live_market_report', 'compare_mining_peers', 'generate_ir_pdf_report', 'send_corporate_presentation', 'get_brevo_campaign_engagement', 'search_ghl_live', 'get_crm_and_ghl_summary'].includes(t)) {
+      keys.add('PLUTUS');
+    }
+    if (['generate_meeting_minutes', 'create_social_draft'].includes(t)) {
+      keys.add('ATHENA');
+    }
+    if (['get_ceoca_and_mining_news', 'get_web_intelligence_and_brevo', 'get_system_health'].includes(t)) {
+      keys.add('ARGUS');
+    }
+    if (['search_contacts', 'create_or_update_contact', 'list_tasks', 'complete_task', 'create_task', 'add_contact_note', 'get_calendar_events', 'create_calendar_event', 'list_roadshows', 'schedule_dm_reminder', 'export_contacts_csv', 'find_duplicates'].includes(t)) {
+      keys.add('HERMES');
+    }
+  }
+
+  if (/\bzeus\b|estrategia|ceo|decisi[oó]n/i.test(lower)) keys.add('ZEUS');
+  if (/\bathena\b|mocoa|ni\s*43-101|traduc|geolog/i.test(lower)) keys.add('ATHENA');
+  if (/\bplutus\b|acci[oó]n|acciones|bolsa|cgnt|cobre|inversor|brevo|ghl/i.test(lower)) keys.add('PLUTUS');
+  if (/\bargus\b|salud|servidor|ceo\.ca|noticias|alerta/i.test(lower)) keys.add('ARGUS');
+
+  if (keys.size === 0) keys.add('HERMES');
+
+  const ordered = Array.from(keys);
+  const primaryKey = ordered[0];
+  return {
+    primary: OLYMPIC_AGENTS[primaryKey],
+    summary: ordered.map((k) => OLYMPIC_AGENTS[k].tag).join(' + '),
+  };
+}
+
 function formatForSlackMrkdwn(text: string): string {
   return text
     .replace(/\*\*(.+?)\*\*/g, '*$1*')
@@ -766,6 +810,7 @@ REGLAS:
 
     const chat = model.startChat({ history: chatHistory });
     let response = await chat.sendMessage(rawText);
+    const calledTools: string[] = [];
 
     for (let i = 0; i < 4; i++) {
       const calls = response.response.functionCalls();
@@ -773,6 +818,7 @@ REGLAS:
 
       const toolResponses: string[] = [];
       for (const call of calls) {
+        calledTools.push(call.name);
         const args = (call.args || {}) as any;
         let resultData: any = {};
 
@@ -1226,8 +1272,16 @@ REGLAS:
       response = await chat.sendMessage(toolResponses.join('\n\n'));
     }
 
-    const replyText = formatForSlackMrkdwn(response.response.text()?.trim() || 'Listo.');
-    await postSlackMessage({ channel: event.channel, threadTs, text: replyText });
+    const { primary, summary } = resolveInterveningAgents(rawText, calledTools);
+    const bodyText = formatForSlackMrkdwn(response.response.text()?.trim() || 'Listo.');
+    const replyText = `${bodyText}\n\n_Intervención: ${summary}_`;
+    await postSlackMessage({
+      channel: event.channel,
+      threadTs,
+      text: replyText,
+      username: primary.name,
+      iconEmoji: primary.iconEmoji,
+    });
   } catch (err: any) {
     console.error('[Slack Copilot] Error:', err?.message);
     await postSlackMessage({ channel: event.channel, threadTs, text: `⚠️ Error procesando solicitud: ${err?.message}` });
