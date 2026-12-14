@@ -328,11 +328,14 @@ async function generateAndUploadIrPdf(channel: string, threadTs: string): Promis
 }
 
 const RADIO_STATIONS = [
-  { key: 'lofi', label: '☕ Lofi Hip Hop Radio 24/7 (Lofi Girl)', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk' },
-  { key: 'synthwave', label: '⚡ Synthwave / Chillout Radio 24/7', url: 'https://www.youtube.com/watch?v=4xDzrJKXOOY' },
-  { key: 'focus', label: '🧠 Deep Focus / Ambient Work 24/7', url: 'https://www.youtube.com/watch?v=4oStw0r33so' },
-  { key: 'jazz', label: '🎷 Coffee Shop Jazz Radio 24/7', url: 'https://www.youtube.com/watch?v=fEvM-OUbaKs' },
-  { key: 'rock', label: '🎸 Classic Rock & Blues Mix', url: 'https://www.youtube.com/watch?v=1tB6K4gK8vE' },
+  { keys: ['focus', 'concentracion', 'concentración', 'estudio', 'deep', 'deep focus'], label: '🧠 Modo Deep Focus — Ambient & Work 24/7', url: 'https://www.youtube.com/watch?v=4oStw0r33so' },
+  { keys: ['chill', 'relax', 'lofi', 'tranquilo', 'cafe', 'café'], label: '☕ Modo Chill — Lofi Hip Hop 24/7', url: 'https://www.youtube.com/watch?v=jfKfPfyJRdk' },
+  { keys: ['energia', 'energía', 'activo', 'productivo', 'synthwave', 'coding'], label: '⚡ Modo Energía — Synthwave & Beats 24/7', url: 'https://www.youtube.com/watch?v=4xDzrJKXOOY' },
+  { keys: ['ejecutivo', 'elegante', 'jazz', 'lounge', 'reunion', 'reunión'], label: '🎩 Modo Ejecutivo — Jazz & Lounge 24/7', url: 'https://www.youtube.com/watch?v=fEvM-OUbaKs' },
+  { keys: ['motivacion', 'motivación', 'viernes', 'rock', 'power', 'arriba'], label: '🔥 Modo Motivación — Classic Rock & Power', url: 'https://www.youtube.com/watch?v=1tB6K4gK8vE' },
+  { keys: ['calma', 'estres', 'estrés', 'piano', 'paz', 'suave'], label: '🌊 Modo Calma — Piano & Anti-Estrés', url: 'https://www.youtube.com/watch?v=lTRiuFIWV54' },
+  { keys: ['flow', 'nocturno', 'house', 'electronica', 'electrónica'], label: '🚀 Modo Flow — Deep House & Electronic 24/7', url: 'https://www.youtube.com/watch?v=36YnV9STBqc' },
+  { keys: ['positivo', 'feliz', 'alegre', 'mañana', 'buena vibra', 'vibra'], label: '☀️ Modo Buena Vibra — Chillhop & Morning Beats', url: 'https://www.youtube.com/watch?v=DWcJFNfaw9c' },
 ];
 
 async function searchYouTubeTrack(query: string): Promise<{ title: string; url: string } | null> {
@@ -412,7 +415,7 @@ async function handleSlackDjRequest(rawText: string, channel: string, requester:
     return;
   }
 
-  const preset = RADIO_STATIONS.find((s) => lower === s.key || lower === `${s.key} radio`);
+  const preset = RADIO_STATIONS.find((s) => s.keys.some((k) => lower === k || lower === `modo ${k}` || lower === `${k} radio`));
   if (preset) {
     await postDjTrackWithRadioButton(channel, preset.label, preset.url, requester);
     return;

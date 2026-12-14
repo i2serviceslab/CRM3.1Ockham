@@ -6,6 +6,7 @@ import { Radio, Play, Pause, SkipForward, SkipBack, Music, RefreshCw, Disc3 } fr
 interface RadioTrack {
   id: string;
   logId?: string;
+  mood?: string;
   title: string;
   requestedBy: string;
   isLive?: boolean;
@@ -243,7 +244,7 @@ export default function CopperGiantRadioPage() {
                 >
                   <div className="text-xs font-bold line-clamp-2">{track.title}</div>
                   <div className="text-[11px] text-zinc-400 mt-1 flex items-center justify-between">
-                    <span>{track.requestedBy}</span>
+                    <span>{track.mood || track.requestedBy}</span>
                     {active && <span className="text-[#FF002C] font-mono text-[10px]">SONANDO</span>}
                   </div>
                 </button>

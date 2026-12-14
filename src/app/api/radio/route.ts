@@ -2,11 +2,14 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
 const DEFAULT_STATIONS = [
-  { id: 'jfKfPfyJRdk', title: 'Lofi Hip Hop Radio 24/7 (Lofi Girl)', requestedBy: 'Copper Giant Radio', isLive: true },
-  { id: '4xDzrJKXOOY', title: 'Synthwave / Chillout Radio 24/7', requestedBy: 'Copper Giant Radio', isLive: true },
-  { id: '4oStw0r33so', title: 'Deep Focus / Ambient Work 24/7', requestedBy: 'Copper Giant Radio', isLive: true },
-  { id: 'fEvM-OUbaKs', title: 'Coffee Shop Jazz Radio 24/7', requestedBy: 'Copper Giant Radio', isLive: true },
-  { id: '1tB6K4gK8vE', title: 'Classic Rock & Blues Mix', requestedBy: 'Copper Giant Radio', isLive: false },
+  { id: '4oStw0r33so', mood: '🧠 Concentración', title: 'Modo Deep Focus — Ambient & Work 24/7', requestedBy: 'Emisora por Ánimo', isLive: true },
+  { id: 'jfKfPfyJRdk', mood: '☕ Chill / Relax', title: 'Modo Chill — Lofi Hip Hop 24/7', requestedBy: 'Emisora por Ánimo', isLive: true },
+  { id: '4xDzrJKXOOY', mood: '⚡ Energía', title: 'Modo Energía — Synthwave & Beats 24/7', requestedBy: 'Emisora por Ánimo', isLive: true },
+  { id: 'fEvM-OUbaKs', mood: '🎩 Ejecutivo', title: 'Modo Ejecutivo — Jazz & Lounge 24/7', requestedBy: 'Emisora por Ánimo', isLive: true },
+  { id: '1tB6K4gK8vE', mood: '🔥 Motivación', title: 'Modo Motivación — Classic Rock & Power', requestedBy: 'Emisora por Ánimo', isLive: false },
+  { id: 'lTRiuFIWV54', mood: '🌊 Calma', title: 'Modo Calma — Piano & Anti-Estrés', requestedBy: 'Emisora por Ánimo', isLive: true },
+  { id: '36YnV9STBqc', mood: '🚀 Flow', title: 'Modo Flow — Deep House & Electronic 24/7', requestedBy: 'Emisora por Ánimo', isLive: true },
+  { id: 'DWcJFNfaw9c', mood: '☀️ Positivo', title: 'Modo Buena Vibra — Chillhop & Morning Beats', requestedBy: 'Emisora por Ánimo', isLive: true },
 ];
 
 export async function GET() {
