@@ -47,37 +47,72 @@ export async function POST(request: Request) {
         return NextResponse.json({ ok: true });
       }
 
+      const teamChannelId = process.env.SLACK_TEAM_CHANNEL_ID || 'C0CSDUR2RB4';
+      const isTeamChannel = String(event.channel || '') === teamChannelId;
+      const shouldReplyInSlack = isMention || isDirectMsg || isTeamChannel;
+
       setImmediate(async () => {
         try {
-          const [senderName, factsBlock, contactCount] = await Promise.all([
+          const searchTerms = rawText
+            .replace(/[^\w\s@.-]/g, ' ')
+            .split(/\s+/)
+            .filter((w) => w.length >= 3 && !['que', 'para', 'con', 'los', 'las', 'del', 'una', 'por', 'como', 'olimpo', 'hola', 'crm', 'resumen', 'contactos', 'tareas'].includes(w.toLowerCase()))
+            .slice(0, 3);
+
+          const [senderName, factsBlock, contactCount, dealCount, pendingTasks, matchedContacts] = await Promise.all([
             getSlackUserName(event.user),
             getCopperFactsPromptBlock(),
             prisma.contact.count(),
+            prisma.deal.count(),
+            prisma.task.findMany({
+              where: { status: { not: 'COMPLETED' } },
+              orderBy: { dueDate: 'asc' },
+              take: 5,
+              select: { title: true, priority: true, dueDate: true },
+            }),
+            searchTerms.length > 0
+              ? prisma.contact.findMany({
+                  where: {
+                    OR: searchTerms.flatMap((t) => [
+                      { name: { contains: t } },
+                      { company: { contains: t } },
+                      { email: { contains: t } },
+                    ]),
+                  },
+                  take: 8,
+                  select: { name: true, company: true, email: true, phone: true, stage: true, investorType: true, leadScore: true },
+                })
+              : Promise.resolve([]),
           ]);
 
           let isTaskOrRequest = isMention || isDirectMsg;
           let taskTitle = rawText.slice(0, 140);
-          let solutionDraft = `Recibido mensaje de ${senderName}: "${rawText}".`;
+          let solutionDraft = `Recibido mensaje de ${senderName}: "${rawText}".\n• Contactos en CRM: ${contactCount} | Deals: ${dealCount}`;
 
           const geminiKey = process.env.GEMINI_API_KEY;
           let learnedSummary = '';
           if (geminiKey) {
             const genAI = new GoogleGenerativeAI(geminiKey);
             const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
-            const prompt = `Eres Olimpo, el asistente de aprendizaje silencioso e inteligencia de Nelson Carvajal en Copper Giant Resources Corp.
-Analiza este mensaje de Slack enviado por "${senderName}" en modo escucha/aprendizaje:
+            const prompt = `Eres Olimpo, el copiloto ejecutivo en Slack del equipo de Copper Giant Resources Corp. (TSXV: CGNT | OTCQX: CGNRF).
+Responde en Slack al mensaje enviado por "${senderName}":
 "${rawText}"
 
-Contexto CRM: ${contactCount} contactos.
+Datos en vivo del CRM:
+- Total contactos/inversores: ${contactCount}
+- Total deals/oportunidades: ${dealCount}
+- Tareas pendientes (${pendingTasks.length}): ${pendingTasks.map((t) => `[${t.priority}] ${t.title}`).join(' | ') || 'Ninguna'}
+- Contactos encontrados para la búsqueda (${matchedContacts.length}): ${matchedContacts.map((c) => `${c.name} (${c.company || 'Sin empresa'}, ${c.investorType || 'N/A'}, etapa: ${c.stage}, score: ${c.leadScore}, email: ${c.email || 'N/A'})`).join(' | ') || 'Ninguno'}
+
 ${factsBlock}
 
 Devuelve SOLO JSON válido con esta estructura exacta:
 {
   "hasMethodOrKnowledge": true/false,
-  "learnedSummary": "resumen conciso de la regla, método, proceso, KPI o dato aprendido (vacío si es solo saludo o charla trivial)",
+  "learnedSummary": "resumen conciso si aporta una regla, proceso o dato (vacío si no aplica)",
   "isTaskOrNeedsNelson": true/false,
-  "taskTitle": "título corto y accionable si requiere acción de Nelson o del equipo Copper Giant (máx 100 chars)",
-  "solutionAndReply": "explicación breve + borrador de respuesta si aplica"
+  "taskTitle": "título corto y accionable si piden crear una tarea o seguimiento (máx 100 chars)",
+  "solutionAndReply": "respuesta directa, clara y útil en formato Slack para el equipo (usa viñetas *texto* si ayuda)"
 }`;
             const result = await model.generateContent(prompt);
             const txt = result.response.text() || '';
@@ -86,7 +121,7 @@ Devuelve SOLO JSON válido con esta estructura exacta:
               try {
                 const parsed = JSON.parse(jsonMatch[0]);
                 if (typeof parsed.isTaskOrNeedsNelson === 'boolean') {
-                  isTaskOrRequest = parsed.isTaskOrNeedsNelson || isMention || isDirectMsg;
+                  isTaskOrRequest = parsed.isTaskOrNeedsNelson;
                 }
                 if (parsed.learnedSummary) learnedSummary = String(parsed.learnedSummary).slice(0, 600);
                 if (parsed.taskTitle) taskTitle = String(parsed.taskTitle).slice(0, 140);
@@ -95,7 +130,6 @@ Devuelve SOLO JSON válido con esta estructura exacta:
             }
           }
 
-          // Persist silent learning from Slack into SystemAuditLog (never posts to channel)
           if (learnedSummary) {
             await prisma.systemAuditLog
               .create({
@@ -108,34 +142,33 @@ Devuelve SOLO JSON válido con esta estructura exacta:
               .catch(() => {});
           }
 
-          // Create CRM Task when someone assigns a task or requests action
           if (isTaskOrRequest) {
             await prisma.task
               .create({
                 data: {
                   title: `[Slack] ${taskTitle}`,
-                  description: `De: ${senderName}\nMensaje: ${rawText}\n\nSolución sugerida:\n${solutionDraft}`,
+                  description: `De: ${senderName}\nMensaje: ${rawText}\n\nRespuesta Olimpo:\n${solutionDraft}`,
                   priority: 'High',
                   dueDate: new Date(Date.now() + 24 * 60 * 60 * 1000),
                 },
               })
               .catch(() => {});
 
-            // Notify Nelson via WhatsApp (Olimpus) with the message + proposed solution
-            const notifyPhone = process.env.NOTIFY_TEAM_PHONE || '+573207116676';
-            enqueueWhatsAppMessage({
-              to: notifyPhone,
-              text:
-                `💬 *Nuevo mensaje/tarea en Slack*\n` +
-                `• *De:* ${senderName}\n` +
-                `• *Mensaje:* ${rawText}\n\n` +
-                `🪽 *Solución sugerida por Olimpo:*\n${solutionDraft}`,
-              senderName: 'Olimpo Slack Alert',
-            });
+            if (process.env.NOTIFY_TEAM_PHONE) {
+              enqueueWhatsAppMessage({
+                to: process.env.NOTIFY_TEAM_PHONE,
+                text:
+                  `💬 *Nuevo mensaje/tarea en Slack*\n` +
+                  `• *De:* ${senderName}\n` +
+                  `• *Mensaje:* ${rawText}\n\n` +
+                  `🪽 *Respuesta Olimpo:*\n${solutionDraft}`,
+                senderName: 'Olimpo Slack Alert',
+              });
+            }
           }
 
-          // Reply directly in Slack only if @Olimpo was mentioned or in bot DM
-          if (isMention || isDirectMsg) {
+          // Reply directly in Slack in #olimpo-equipo, @Olimpo mentions, or bot DMs
+          if (shouldReplyInSlack) {
             await postSlackMessage({
               channel: event.channel,
               text: solutionDraft,
