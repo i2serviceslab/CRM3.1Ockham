@@ -18,11 +18,19 @@ import {
 } from '@/lib/slack-client';
 
 const OLYMPIC_AGENTS = {
-  HERMES: { name: 'Hermes · Orquestador CRM', iconEmoji: ':sparkles:', tag: '🪽 Hermes' },
-  PLUTUS: { name: 'Plutus · Capital & IR', iconEmoji: ':gem:', tag: '💎 Plutus' },
-  ATHENA: { name: 'Athena · Estrategia & NI 43-101', iconEmoji: ':owl:', tag: '🦉 Athena' },
-  ARGUS: { name: 'Argus Panoptes · Centinela 24/7', iconEmoji: ':eye:', tag: '👁️ Argus' },
-  ZEUS: { name: 'Zeus · Estrategia Ejecutiva', iconEmoji: ':zap:', tag: '⚡ Zeus' },
+  ZEUS: { name: 'Zeus · Dirección Estratégica', iconEmoji: ':zap:', tag: '⚡ Zeus' },
+  HERMES: { name: 'Hermes · Orquestador & Tareas', iconEmoji: ':sparkles:', tag: '🪽 Hermes' },
+  ATHENA: { name: 'Athena · Doctrina & NI 43-101', iconEmoji: ':owl:', tag: '🦉 Athena' },
+  THEMIS: { name: 'Themis · QA & Precisión', iconEmoji: ':scales:', tag: '⚖️ Themis' },
+  ARGUS: { name: 'Argus · Vigilante de Mercados', iconEmoji: ':eye:', tag: '👁️ Argus' },
+  PROMETHEUS: { name: 'Prometheus · Inteligencia & Benchmarking', iconEmoji: ':fire:', tag: '🔥 Prometheus' },
+  IRIS: { name: 'Iris · Comunicaciones & Social', iconEmoji: ':rainbow:', tag: '🌈 Iris' },
+  HEPHAESTUS: { name: 'Hephaestus · Ingeniería & Infraestructura', iconEmoji: ':hammer:', tag: '🔨 Hephaestus' },
+  PLUTUS: { name: 'Plutus · Investor Relations', iconEmoji: ':gem:', tag: '💎 Plutus' },
+  DEMETER: { name: 'Demeter · ESG & Sostenibilidad', iconEmoji: ':herb:', tag: '🌿 Demeter' },
+  APOLLO: { name: 'Apollo · Arte & Creación Visual', iconEmoji: ':sunny:', tag: '☀️ Apollo' },
+  CHRONOS: { name: 'Chronos · Agenda & Recordatorios', iconEmoji: ':hourglass_flowing_sand:', tag: '⏳ Chronos' },
+  METIS: { name: 'Metis · Jefa de Despacho', iconEmoji: ':classical_building:', tag: '🏛️ Metis' },
 } as const;
 
 type AgentKey = keyof typeof OLYMPIC_AGENTS;
@@ -32,24 +40,47 @@ function resolveInterveningAgents(rawText: string, calledTools: string[]): { pri
   const lower = rawText.toLowerCase();
 
   for (const t of calledTools) {
-    if (['get_live_market_report', 'compare_mining_peers', 'generate_ir_pdf_report', 'send_corporate_presentation', 'get_brevo_campaign_engagement', 'search_ghl_live', 'get_crm_and_ghl_summary'].includes(t)) {
+    if (['generate_ir_pdf_report', 'send_corporate_presentation', 'get_brevo_campaign_engagement', 'search_ghl_live'].includes(t)) {
       keys.add('PLUTUS');
     }
-    if (['generate_meeting_minutes', 'create_social_draft'].includes(t)) {
-      keys.add('ATHENA');
-    }
-    if (['get_ceoca_and_mining_news', 'get_web_intelligence_and_brevo', 'get_system_health'].includes(t)) {
+    if (['get_live_market_report', 'get_ceoca_and_mining_news'].includes(t)) {
       keys.add('ARGUS');
     }
-    if (['search_contacts', 'create_or_update_contact', 'list_tasks', 'complete_task', 'create_task', 'add_contact_note', 'get_calendar_events', 'create_calendar_event', 'list_roadshows', 'schedule_dm_reminder', 'export_contacts_csv', 'find_duplicates'].includes(t)) {
+    if (['compare_mining_peers', 'get_web_intelligence_and_brevo'].includes(t)) {
+      keys.add('PROMETHEUS');
+    }
+    if (['get_system_health'].includes(t)) {
+      keys.add('HEPHAESTUS');
+    }
+    if (['find_duplicates'].includes(t)) {
+      keys.add('THEMIS');
+    }
+    if (['create_social_draft'].includes(t)) {
+      keys.add('IRIS');
+    }
+    if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'schedule_dm_reminder'].includes(t)) {
+      keys.add('CHRONOS');
+    }
+    if (['generate_meeting_minutes', 'get_crm_and_ghl_summary'].includes(t)) {
+      keys.add('METIS');
+    }
+    if (['search_contacts', 'create_or_update_contact', 'list_tasks', 'complete_task', 'create_task', 'add_contact_note', 'export_contacts_csv'].includes(t)) {
       keys.add('HERMES');
     }
   }
 
   if (/\bzeus\b|estrategia|ceo|decisi[oó]n/i.test(lower)) keys.add('ZEUS');
-  if (/\bathena\b|mocoa|ni\s*43-101|traduc|geolog/i.test(lower)) keys.add('ATHENA');
-  if (/\bplutus\b|acci[oó]n|acciones|bolsa|cgnt|cobre|inversor|brevo|ghl/i.test(lower)) keys.add('PLUTUS');
-  if (/\bargus\b|salud|servidor|ceo\.ca|noticias|alerta/i.test(lower)) keys.add('ARGUS');
+  if (/\bathena\b|mocoa|ni\s*43-101|doctrina|geolog/i.test(lower)) keys.add('ATHENA');
+  if (/\bthemis\b|duplicad|calidad|valida|auditor/i.test(lower)) keys.add('THEMIS');
+  if (/\bargus\b|acci[oó]n|acciones|bolsa|cgnt|ceo\.ca|noticias|mercado/i.test(lower)) keys.add('ARGUS');
+  if (/\bprometheus\b|pares|benchmark|competencia|web/i.test(lower)) keys.add('PROMETHEUS');
+  if (/\biris\b|social|linkedin|twitter|traduc|copy|post/i.test(lower)) keys.add('IRIS');
+  if (/\bhephaestus\b|salud|servidor|infra|deploy|backup/i.test(lower)) keys.add('HEPHAESTUS');
+  if (/\bplutus\b|inversor|brevo|ghl|presentaci[oó]n|deck|pdf/i.test(lower)) keys.add('PLUTUS');
+  if (/\bdemeter\b|esg|comunidad|putumayo|ambiental|sostenib/i.test(lower)) keys.add('DEMETER');
+  if (/\bapollo\b|dise[ñn]o|imagen|figma|visual|l[áa]mina/i.test(lower)) keys.add('APOLLO');
+  if (/\bchronos\b|agenda|reuni[oó]n|calendario|roadshow|recu[eé]rdame/i.test(lower)) keys.add('CHRONOS');
+  if (/\bmetis\b|minuta|resumen|briefing|despacho/i.test(lower)) keys.add('METIS');
 
   if (keys.size === 0) keys.add('HERMES');
 
