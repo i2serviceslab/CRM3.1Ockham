@@ -1016,15 +1016,19 @@ export async function handleSlackMessageEvent(event: {
           },
           {
             name: 'send_followup_email',
-            description: 'Envía un correo de follow-up personalizado vía Brevo a un contacto/inversor incluyendo el enlace a la Presentación Corporativa oficial, y lo registra en el CRM. Requiere SUPER_ADMIN o ADMIN.',
+            description: 'Envía un correo individual personalizado vía Brevo (con soporte para copia CC/BCC, adjuntar archivos subidos en el mensaje de Slack o adjuntar el PDF oficial de la Presentación Corporativa), y lo registra en el CRM. Requiere SUPER_ADMIN o ADMIN.',
             parameters: {
               type: SchemaType.OBJECT,
               properties: {
                 email: { type: SchemaType.STRING },
                 name: { type: SchemaType.STRING },
                 subject: { type: SchemaType.STRING },
-                bodyHtml: { type: SchemaType.STRING, description: 'Cuerpo HTML o texto del follow-up personalizado.' },
-                includePresentationLink: { type: SchemaType.BOOLEAN },
+                bodyHtml: { type: SchemaType.STRING, description: 'Cuerpo HTML o texto del correo.' },
+                cc: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Emails en copia (CC).' },
+                bcc: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Emails en copia oculta (BCC).' },
+                includePresentationLink: { type: SchemaType.BOOLEAN, description: 'Incluir enlace a la presentación en el texto (default false).' },
+                attachPresentationPdf: { type: SchemaType.BOOLEAN, description: 'Adjuntar el PDF oficial de la presentación corporativa como archivo.' },
+                attachSlackFiles: { type: SchemaType.BOOLEAN, description: 'Adjuntar archivos/PDFs subidos en este mensaje de Slack (default true si hay adjuntos).' },
               },
               required: ['email', 'subject', 'bodyHtml'],
             },
@@ -1725,26 +1729,70 @@ REGLAS:
             } else {
               const facts = await getCopperFactsSSOT();
               const presUrl = facts.company.presentationUrl || 'https://coppergiant.com/assets/corporate-presentation.pdf';
-              const extraLink = args.includePresentationLink !== false
+              const extraLink = args.includePresentationLink === true
                 ? `<p>Access our latest Corporate Presentation (${facts.company.presentationInfo || 'Copper Giant Resources Corp.'}): <a href="${presUrl}">${presUrl}</a></p>`
                 : '';
+
+              const attachments: Array<{ name: string; content?: string; url?: string }> = [];
+              if (args.attachSlackFiles !== false && Array.isArray(event.files) && event.files.length > 0) {
+                for (const f of event.files.slice(0, 4)) {
+                  if (!f?.url_private_download) continue;
+                  const buf = await downloadSlackFile(f.url_private_download);
+                  if (buf) {
+                    attachments.push({
+                      name: String(f.name || 'attachment.pdf'),
+                      content: buf.toString('base64'),
+                    });
+                  }
+                }
+              }
+              if (args.attachPresentationPdf === true) {
+                attachments.push({
+                  name: 'CopperGiant_Corporate_Presentation.pdf',
+                  url: presUrl,
+                });
+              }
+
+              const ccList = Array.isArray(args.cc)
+                ? args.cc.map((e: any) => String(e).trim().toLowerCase()).filter(Boolean).map((email: string) => ({ email }))
+                : [];
+              const bccList = Array.isArray(args.bcc)
+                ? args.bcc.map((e: any) => String(e).trim().toLowerCase()).filter(Boolean).map((email: string) => ({ email }))
+                : [];
+
+              const payload: any = {
+                sender: { name: 'Copper Giant Resources Corp.', email: 'info@coppergiant.com' },
+                to: [{ email: targetEmail, name: String(args.name || targetEmail.split('@')[0]) }],
+                subject: String(args.subject),
+                htmlContent: `${String(args.bodyHtml)}${extraLink}<p>Best regards,<br/>Copper Giant Investor Relations</p>`,
+              };
+              if (ccList.length > 0) payload.cc = ccList;
+              if (bccList.length > 0) payload.bcc = bccList;
+              if (attachments.length > 0) payload.attachment = attachments;
+
               const res = await fetch('https://api.brevo.com/v3/smtp/email', {
                 method: 'POST',
                 headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', Accept: 'application/json' },
-                body: JSON.stringify({
-                  sender: { name: 'Copper Giant Resources Corp.', email: 'info@coppergiant.com' },
-                  to: [{ email: targetEmail, name: String(args.name || targetEmail.split('@')[0]) }],
-                  subject: String(args.subject),
-                  htmlContent: `${String(args.bodyHtml)}${extraLink}<p>Best regards,<br/>Copper Giant Investor Relations</p>`,
-                }),
+                body: JSON.stringify(payload),
               });
               const matched = await prisma.contact.findFirst({ where: { email: targetEmail } });
               if (matched && res.ok) {
                 await prisma.timelineActivity.create({
-                  data: { contactId: matched.id, type: 'EMAIL', title: `Follow-up: ${String(args.subject).slice(0, 80)}`, description: `Enviado desde Slack por ${userInfo.name}.` },
+                  data: {
+                    contactId: matched.id,
+                    type: 'EMAIL',
+                    title: `Email: ${String(args.subject).slice(0, 80)}`,
+                    description: `Enviado desde Slack por ${userInfo.name}${attachments.length ? ` (${attachments.length} adjunto(s))` : ''}${ccList.length ? ` | CC: ${ccList.map((x: any) => x.email).join(', ')}` : ''}.`,
+                  },
                 }).catch(() => {});
               }
-              resultData = { sent: res.ok, status: res.status, to: targetEmail };
+              resultData = {
+                sent: res.ok,
+                status: res.status,
+                to: targetEmail,
+                cc: ccList.map((x: any) => x.email),
+                attachmentsCount: attachments.length,
+              };
             }
           }
         } else if (call.name === 'inspect_live_url') {
