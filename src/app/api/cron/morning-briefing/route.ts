@@ -4,7 +4,12 @@ import { prisma } from '@/lib/prisma';
 import { getSession, requireRole } from '@/lib/auth';
 import { enqueueWhatsAppMessage } from '@/lib/whatsapp-queue';
 import { postSlackMessage, SLACK_CHANNELS, notifySlackArgus } from '@/lib/slack-client';
-import { getActiveZeusDoctrinesBlock, reviewRecentAgentActivity } from '@/lib/zeus-doctrine';
+import {
+  auditEcosystemConsistency,
+  computeAgentAlignmentScore,
+  getActiveZeusDoctrinesBlock,
+  reviewRecentAgentActivity,
+} from '@/lib/zeus-doctrine';
 
 export async function POST(request: Request) {
   try {
@@ -198,18 +203,28 @@ Firma al final: _👁️ Intervención: Argus + Prometheus + Athena_`
     }
 
     if (mode === 'zeus_daily') {
-      const [activity, doctrineBlock] = await Promise.all([
+      const [activity, doctrineBlock, alignment, consistency] = await Promise.all([
         reviewRecentAgentActivity(24),
         getActiveZeusDoctrinesBlock(),
+        computeAgentAlignmentScore(7),
+        auditEcosystemConsistency(),
       ]);
+
+      const topicPool = [
+        'Tesis del proyecto Mocoa y diferenciación frente a pares de cobre',
+        'Perfil ideal de inversor / fondo y criterios de scoring para leads',
+        'Riesgo político/regulatorio en Colombia y narrativa institucional',
+        'Voz, frases clave y tono auténtico de Ian Harris en correos e interviews',
+        'Líneas rojas NI 43-101 y límites de comunicación pre-PEA Q4 2026',
+      ];
+      const suggestedTopic = topicPool[new Date().getDay() % topicPool.length];
 
       let zeusText =
         `⚡ *Veeduría Diaria de Zeus — Control de Agentes & Aprendizaje CEO*\n\n` +
-        `• *Actividad observada (24h):* ${activity.totalEvents} eventos en CRM/Slack.\n` +
-        `• *Resumen reciente:*\n${activity.events.slice(0, 6).map((e) => `  - [${e.action}] ${e.description}`).join('\n') || '  - Sin eventos recientes.'}\n\n` +
-        `*Preguntas para Ian Harris / MIO:*\n` +
-        `• ¿Hay algún criterio, decisión o archivo \`.md\` de MIO de hoy que debamos fijar como doctrina oficial para los demás agentes?\n` +
-        `• ¿Ves alguna respuesta o acción de los agentes que debamos ajustar en tono o prioridad?\n\n` +
+        `• *Actividad (24h):* ${activity.totalEvents} eventos | *Alineación CEO (7d):* ${alignment.alignmentScorePct}% (${alignment.deviations} desviación/es).\n` +
+        `• *Consistencia Web/SSOT:* ${consistency.ok ? 'OK' : consistency.issues.join('; ')} (SSOT v${consistency.ssotVersion}, Web HTTP ${consistency.webStatus}).\n` +
+        `• *Tema sugerido para aprender hoy:* ${suggestedTopic} _(o dime tú, Ian, qué otro tema prefieres tratar hoy)_.\n` +
+        `• *Sync con MIO:* ¿Tienes algún \`.md\`, nota de voz o actualización de *MIO* de hoy para convertirla en doctrina oficial?\n\n` +
         `_Intervención: ⚡ Zeus_`;
 
       if (process.env.GEMINI_API_KEY) {
@@ -218,17 +233,18 @@ Firma al final: _👁️ Intervención: Argus + Prometheus + Athena_`
           const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
           const aiRes = await model.generateContent(
             `Eres ⚡ Zeus, el doble estratégico del CEO Ian Harris y veedor de todos los agentes de Copper Giant Resources Corp. (TSXV: CGNT).
-En el canal privado #zeus-ian-doctrina (solo Ian Harris, Carvajal y tú), redacta un reporte diario breve de veeduría y aprendizaje proactivo usando formato Slack (UN SOLO asterisco *negrita*, viñetas •, nunca **doble**).
+En el canal privado #zeus-ian-doctrina (solo Ian Harris, Carvajal y tú), redacta un reporte diario breve usando formato Slack (UN SOLO asterisco *negrita*, viñetas •, nunca **doble**).
 
-Eventos reales de las últimas 24h (${activity.totalEvents} total):
-${activity.events.slice(0, 15).map((e) => `- [${e.action}] ${e.description}`).join('\n') || 'Sin eventos recientes.'}
+Datos reales:
+- Actividad 24h (${activity.totalEvents} total): ${activity.events.slice(0, 12).map((e) => `[${e.action}] ${e.description}`).join(' | ') || 'Sin eventos.'}
+- Score de Alineación CEO (7d): ${alignment.alignmentScorePct}% (${alignment.deviations} alertas de desviación, ${alignment.doctrinesLearned} doctrinas aprendidas)
+- Consistencia Web vs SSOT: ${JSON.stringify(consistency)}
+- Doctrina activa: ${doctrineBlock || 'En construcción inicial.'}
+- Tema sugerido hoy: "${suggestedTopic}"
 
-Doctrina activa actual:
-${doctrineBlock || 'Aún en construcción inicial.'}
-
-Estructura:
-1. *Veeduría de Agentes (24h)*: qué ejecutaron/respondieron y si todo está alineado.
-2. *Preguntas Proactivas para Ian / MIO*: 2 o 3 preguntas concretas para seguir aprendiendo cómo decide Ian Harris (tono con inversores, prioridades de Mocoa, líneas rojas, etc.) y pedir nuevos \`.md\` o notas de MIO para convertirlos en doctrina oficial.
+Estructura obligatoria:
+1. *Veeduría & Alineación (${alignment.alignmentScorePct}%)*: resumen breve de lo ejecutado en 24h y estado de consistencia Web vs SSOT.
+2. *Aprendizaje Proactivo (Ian & MIO)*: propone el tema de hoy ("${suggestedTopic}") PERO deja explícito que *Ian puede proponer cualquier otro tema que prefiera*, pide un \`.md\` o nota de voz de *MIO* si hay novedades, y haz 1 pregunta concreta de dilema ("¿Qué haría Ian si...?").
 Cierra con: _Intervención: ⚡ Zeus_`
           );
           const txt = aiRes.response.text()?.trim();
@@ -245,7 +261,36 @@ Cierra con: _Intervención: ⚡ Zeus_`
         iconEmoji: ':zap:',
       });
 
-      return NextResponse.json({ success: true, mode, eventsReviewed: activity.totalEvents, posted });
+      return NextResponse.json({ success: true, mode, alignment, consistency, posted });
+    }
+
+    if (mode === 'zeus_weekly_board') {
+      const last7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+      const [newLeads7d, totalDeals, openTasks, alignment, consistency] = await Promise.all([
+        prisma.contact.count({ where: { createdAt: { gte: last7d } } }),
+        prisma.deal.count(),
+        prisma.task.count({ where: { status: { not: 'COMPLETED' } } }),
+        computeAgentAlignmentScore(7),
+        auditEcosystemConsistency(),
+      ]);
+
+      const boardText =
+        `🏛️ *Board Prep Semanal de Zeus — Resumen Ejecutivo para Ian Harris*\n\n` +
+        `• *Pipeline IR:* +${newLeads7d} leads nuevos (7d) | ${totalDeals} deals activos | ${openTasks} tareas abiertas.\n` +
+        `• *Web & SSOT:* coppergiant.com HTTP ${consistency.webStatus} | SSOT v${consistency.ssotVersion} | ${consistency.ok ? 'Consistencia OK' : `⚠️ ${consistency.issues.join('; ')}`}.\n` +
+        `• *Alineación del Olimpo:* ${alignment.alignmentScorePct}% (${alignment.totalActions} acciones, ${alignment.deviations} desviaciones, ${alignment.doctrinesLearned} doctrinas nuevas).\n` +
+        `• *Foco Mocoa / PEA:* Preparación narrativa Q4 2026 PEA sin proyección económica prematura.\n` +
+        `• *Decisiones pendientes de Ian:* ¿Qué reglas nuevas de *MIO* fijamos para la próxima semana?\n\n` +
+        `_Intervención: ⚡ Zeus_`;
+
+      const posted = await postSlackMessage({
+        channel: SLACK_CHANNELS.zeus(),
+        text: boardText,
+        username: 'Zeus · Dirección Estratégica',
+        iconEmoji: ':zap:',
+      });
+
+      return NextResponse.json({ success: true, mode, alignment, posted });
     }
 
     if (mode === 'market_brevo') {

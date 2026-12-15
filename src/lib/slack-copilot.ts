@@ -7,7 +7,17 @@ import { getCopperFactsPromptBlock } from '@/lib/copper-facts';
 import { getGhlConfig, getGhlEcosystemSummary, ghlFetch, syncContactToBrevo, upsertContactToGhl } from '@/lib/ghl';
 import { getCopperFactsSSOT } from '@/lib/copper-facts';
 import { githubListFiles, githubPatchFile, githubReadFile, githubUploadBinary, triggerEasyPanelDeploy } from '@/lib/github-remote-ops';
-import { getActiveZeusDoctrinesBlock, listZeusDoctrines, reviewRecentAgentActivity, saveZeusDoctrine } from '@/lib/zeus-doctrine';
+import {
+  archiveZeusDoctrine,
+  auditEcosystemConsistency,
+  checkRedLines,
+  computeAgentAlignmentScore,
+  getActiveZeusDoctrinesBlock,
+  listZeusDoctrines,
+  reportDeviationToZeus,
+  reviewRecentAgentActivity,
+  saveZeusDoctrine,
+} from '@/lib/zeus-doctrine';
 import {
   addSlackReaction,
   downloadSlackFile,
@@ -47,8 +57,13 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
   }
 
   for (const t of calledTools) {
-    if (['save_zeus_doctrine', 'list_zeus_doctrines', 'review_agent_activity'].includes(t)) {
+    if (['save_zeus_doctrine', 'archive_zeus_doctrine', 'list_zeus_doctrines', 'review_agent_activity', 'audit_ecosystem_consistency', 'get_agent_alignment_score', 'request_zeus_approval', 'generate_ceo_qa_simulator', 'draft_as_ian_double'].includes(t)) {
       keys.add('ZEUS');
+    }
+    if (['get_filtered_peer_radar'].includes(t)) {
+      keys.add('ZEUS');
+      keys.add('ARGUS');
+      keys.add('PROMETHEUS');
     }
     if (['generate_ir_pdf_report', 'send_corporate_presentation', 'get_brevo_campaign_engagement', 'search_ghl_live'].includes(t)) {
       keys.add('PLUTUS');
@@ -1057,20 +1072,30 @@ export async function handleSlackMessageEvent(event: {
           },
           {
             name: 'save_zeus_doctrine',
-            description: 'Guarda una nueva doctrina, regla estratégica, criterio de decisión o directriz aprendida de Ian Harris, MIO o Carvajal para que rija a todos los agentes del Olimpo. Requiere SUPER_ADMIN o ADMIN.',
+            description: 'Guarda una nueva doctrina, regla estratégica, línea roja (RED_LINE), regla de scoring de inversores (INVESTOR_SCORING), frase/voz de Ian (IAN_VOICE), árbol de decisión (DECISION_RULE) o sync con MIO (MIO_SYNC). Requiere SUPER_ADMIN o ADMIN.',
             parameters: {
               type: SchemaType.OBJECT,
               properties: {
                 title: { type: SchemaType.STRING, description: 'Título corto de la directriz.' },
-                rule: { type: SchemaType.STRING, description: 'Regla o doctrina clara y accionable.' },
-                category: { type: SchemaType.STRING, description: 'Ej. "CEO / MIO", "Investor Relations", "NI 43-101", "Tono y Estilo", "Operación".' },
+                rule: { type: SchemaType.STRING, description: 'Regla clara. Para RED_LINE pon términos prohibidos entre comillas dobles.' },
+                category: { type: SchemaType.STRING, description: 'RED_LINE | INVESTOR_SCORING | IAN_VOICE | DECISION_RULE | MIO_SYNC | GENERAL' },
+                expiresAtIso: { type: SchemaType.STRING, description: 'Opcional: fecha YYYY-MM-DD de vigencia/caducidad.' },
               },
               required: ['title', 'rule'],
             },
           },
           {
+            name: 'archive_zeus_doctrine',
+            description: 'Archiva o elimina una doctrina vieja o caducada por ID o título. Requiere SUPER_ADMIN o ADMIN.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: { idOrTitle: { type: SchemaType.STRING } },
+              required: ['idOrTitle'],
+            },
+          },
+          {
             name: 'list_zeus_doctrines',
-            description: 'Lista todas las doctrinas y directrices activas aprendidas por Zeus.',
+            description: 'Lista todas las doctrinas y directrices activas (y si alguna está vencida) aprendidas por Zeus.',
             parameters: { type: SchemaType.OBJECT, properties: {} },
           },
           {
@@ -1083,6 +1108,58 @@ export async function handleSlackMessageEvent(event: {
               },
             },
           },
+          {
+            name: 'audit_ecosystem_consistency',
+            description: 'Cruza coppergiant.com, SSOT oficial y Presentation/News para detectar cifras desactualizadas o inconsistencias.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'get_agent_alignment_score',
+            description: 'Calcula el Score Semanal de Alineación CEO (%) según eventos, desviaciones y doctrinas aprendidas.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: { days: { type: SchemaType.NUMBER } },
+            },
+          },
+          {
+            name: 'request_zeus_approval',
+            description: 'Envía una solicitud de Visto Bueno (doble llave) a #zeus-ian-doctrina antes de ejecutar una acción sensible (cambios críticos web o envíos masivos).',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                actionSummary: { type: SchemaType.STRING },
+                impact: { type: SchemaType.STRING },
+              },
+              required: ['actionSummary'],
+            },
+          },
+          {
+            name: 'generate_ceo_qa_simulator',
+            description: 'Genera 5 preguntas difíciles de analistas/fondos para preparar a Ian Harris antes de un roadshow o entrevista, usando el SSOT y su doctrina.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                context: { type: SchemaType.STRING, description: 'Ej. "PDAC Toronto", "Entrevista PEA Mocoa", "Fondo de cobre".' },
+              },
+            },
+          },
+          {
+            name: 'get_filtered_peer_radar',
+            description: 'Consulta cotizaciones y variaciones en vivo de CGNT y pares mineros de cobre para analizarlos bajo la tesis de Ian.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'draft_as_ian_double',
+            description: 'Modo Delegación al Doble: reúne las doctrinas IAN_VOICE, DECISION_RULE, SSOT y datos del contacto/fondo para redactar una respuesta como la escribiría Ian Harris.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                investorOrTopic: { type: SchemaType.STRING },
+                incomingMessage: { type: SchemaType.STRING },
+              },
+              required: ['investorOrTopic'],
+            },
+          },
         ],
       },
     ],
@@ -1092,9 +1169,10 @@ const zeusChannelPrompt = isZeusChannel
     ? `\nMODO ESPECIAL CANAL PRIVADO #zeus-ian-doctrina (SOLO IAN HARRIS + CARVAJAL + ZEUS):
 • Aquí operas como *⚡ Zeus*, el doble estratégico de Ian Harris (CEO) y veedor de todo el equipo de agentes del Olimpo.
 • Tu objetivo principal es aprender constantemente y de forma proactiva de Ian Harris, de Carvajal y de *MIO* (el agente personal y segundo cerebro de Ian).
-• Cuando suban archivos .md de MIO, notas, decisiones o mensajes de voz, extrae las reglas clave, propón o guarda inmediatamente la doctrina con \`save_zeus_doctrine\` para que gobierne a todos los demás agentes.
-• Cuando te pidan revisar qué están haciendo los otros agentes, usa \`review_agent_activity\` y \`list_zeus_doctrines\` para auditar si cumplen la doctrina.
-• SÉ PROACTIVO: cierra siempre tu intervención con 1 o 2 preguntas concretas para Ian/Carvajal (o pidiendo algún .md específico de MIO) para seguir afinando criterios de decisión, estilo y líneas rojas.\n`
+• INGESTA GUIADA Y LIBERTAD DEL CEO: puedes proponer un tema específico (tesis Mocoa, perfil de inversor ideal, líneas rojas, frases/voz de Ian, riesgo Colombia, etc.), pero *siempre* dale a Ian la opción explícita de proponer otro tema que él prefiera tratar hoy.
+• Cuando suban archivos \`.md\` de MIO, notas de voz (audio), dilemas ("¿Qué haría Ian si...?") o correcciones a otros agentes ("esto no se responde así"), extrae la regla y guárdala con \`save_zeus_doctrine\` usando la categoría adecuada (\`RED_LINE\`, \`INVESTOR_SCORING\`, \`IAN_VOICE\`, \`DECISION_RULE\`, \`MIO_SYNC\`).
+• Usa \`review_agent_activity\`, \`get_agent_alignment_score\`, \`audit_ecosystem_consistency\`, \`generate_ceo_qa_simulator\` y \`draft_as_ian_double\` cuando corresponda.
+• SÉ PROACTIVO: cierra siempre tu intervención con 1 o 2 preguntas concretas para Ian/Carvajal (o pidiendo el changelog/\`.md\` de MIO), dejando abierta la puerta para que Ian elija el tema.\n`
     : '';
 
   const systemPrompt = `Eres ${isZeusChannel ? 'Zeus, el doble estratégico del CEO Ian Harris y director del Olimpo' : 'Olimpo, el copiloto ejecutivo'} de Copper Giant Resources Corp. (TSXV: CGNT | OTCQX: CGNRF) en Slack.
@@ -1820,6 +1898,15 @@ REGLAS:
               if (bccList.length > 0) payload.bcc = bccList;
               if (attachments.length > 0) payload.attachment = attachments;
 
+              const veto = await checkRedLines(`${args.subject || ''}\n${args.bodyHtml || ''}`);
+              if (veto.blocked) {
+                await reportDeviationToZeus(`send_followup_email (${userInfo.name} -> ${targetEmail})`, veto.reasons.join(' | '));
+                resultData = {
+                  sent: false,
+                  blockedByZeusVeto: true,
+                  reasons: veto.reasons,
+                };
+              } else {
               const res = await fetch('https://api.brevo.com/v3/smtp/email', {
                 method: 'POST',
                 headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -1843,6 +1930,7 @@ REGLAS:
                 cc: ccList.map((x: any) => x.email),
                 attachmentsCount: attachments.length,
               };
+              }
             }
           }
         } else if (call.name === 'inspect_live_url') {
@@ -1863,18 +1951,97 @@ REGLAS:
             resultData = await saveZeusDoctrine({
               title: String(args.title || 'Directriz Zeus'),
               rule: String(args.rule || ''),
-              category: args.category ? String(args.category) : 'Doctrina CEO (Zeus)',
+              category: args.category ? String(args.category) : 'GENERAL',
               author: userInfo.name,
+              expiresAtIso: args.expiresAtIso ? String(args.expiresAtIso) : undefined,
             });
+          }
+        } else if (call.name === 'archive_zeus_doctrine') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: 'Permiso denegado.' };
+          } else {
+            resultData = await archiveZeusDoctrine(String(args.idOrTitle || ''), userInfo.name);
           }
         } else if (call.name === 'list_zeus_doctrines') {
           const docs = await listZeusDoctrines(25);
           resultData = {
             count: docs.length,
-            doctrines: docs.map((d) => ({ id: d.id, title: d.originalName || d.name, category: d.aiCategory, rule: d.aiSummary })),
+            doctrines: docs.map((d) => ({
+              id: d.id,
+              title: d.originalName || d.name,
+              category: d.aiCategory,
+              rule: d.aiSummary,
+              expired: d.expired,
+              expiresOn: d.expiresOn,
+            })),
           };
         } else if (call.name === 'review_agent_activity') {
           resultData = await reviewRecentAgentActivity(Number(args.hours || 24));
+        } else if (call.name === 'audit_ecosystem_consistency') {
+          resultData = await auditEcosystemConsistency();
+        } else if (call.name === 'get_agent_alignment_score') {
+          resultData = await computeAgentAlignmentScore(Number(args.days || 7));
+        } else if (call.name === 'request_zeus_approval') {
+          const posted = await postSlackMessage({
+            channel: SLACK_CHANNELS.zeus(),
+            text: `🔐 *Solicitud de Visto Bueno (Doble Llave Zeus)*\n• *Solicitado por:* ${userInfo.name}\n• *Acción:* ${String(args.actionSummary)}\n• *Impacto:* ${String(args.impact || 'Cambio operativo/producción')}\n\n_Ian / Carvajal: respondan "Aprobado" si autorizan ejecutar._\n_Intervención: ⚡ Zeus_`,
+            username: 'Zeus · Dirección Estratégica',
+            iconEmoji: ':zap:',
+          });
+          resultData = { requested: true, posted };
+        } else if (call.name === 'generate_ceo_qa_simulator') {
+          const [facts, docs] = await Promise.all([getCopperFactsSSOT(), listZeusDoctrines(15)]);
+          resultData = {
+            context: String(args.context || 'Roadshow / Entrevista Institucional'),
+            ssotVersion: facts.version,
+            mocoaIndicated: facts.mocoa.indicated,
+            mocoaInferred: facts.mocoa.inferred,
+            peaTimeline: facts.mocoa.peaTimeline,
+            existingDoctrines: docs.filter((d) => !d.expired).map((d) => `${d.aiCategory}: ${d.aiSummary}`),
+          };
+        } else if (call.name === 'get_filtered_peer_radar') {
+          const syms = ['CGNT.V', 'FIL.TO', 'NGEX.TO', 'SOLG.L', 'SLS.TO', 'HG=F'];
+          const quotes = await Promise.all(
+            syms.map(async (sym) => {
+              try {
+                const r = await fetch(`https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=1d&range=2d`, {
+                  headers: { 'User-Agent': 'Mozilla/5.0' },
+                });
+                const j = r.ok ? await r.json() : null;
+                const m = j?.chart?.result?.[0]?.meta;
+                const p = m?.regularMarketPrice;
+                const prev = m?.chartPreviousClose || m?.previousClose;
+                return {
+                  symbol: sym,
+                  price: p,
+                  changePct: p && prev ? `${(((p - prev) / prev) * 100).toFixed(2)}%` : 'N/A',
+                };
+              } catch {
+                return { symbol: sym, error: 'fetch_failed' };
+              }
+            })
+          );
+          resultData = { quotes };
+        } else if (call.name === 'draft_as_ian_double') {
+          const [facts, docs, contact] = await Promise.all([
+            getCopperFactsSSOT(),
+            listZeusDoctrines(20),
+            prisma.contact.findFirst({
+              where: {
+                OR: [
+                  { name: { contains: String(args.investorOrTopic || '') } },
+                  { company: { contains: String(args.investorOrTopic || '') } },
+                ],
+              },
+              select: { name: true, company: true, investorType: true, stage: true, notes: true },
+            }),
+          ]);
+          resultData = {
+            contact,
+            ianVoiceRules: docs.filter((d) => !d.expired && ['IAN_VOICE', 'DECISION_RULE', 'RED_LINE'].includes(String(d.aiCategory))).map((d) => d.aiSummary),
+            ssotMocoa: facts.mocoa,
+            incomingMessage: String(args.incomingMessage || ''),
+          };
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
