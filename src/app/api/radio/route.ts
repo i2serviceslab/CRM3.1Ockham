@@ -10,6 +10,8 @@ const DEFAULT_STATIONS = [
   { id: '3NycM9lYdRI', mood: '🌊 Calma', title: 'Modo Calma — Relaxing Piano & Ambient', requestedBy: 'Emisora por Ánimo', isLive: false },
   { id: 'kLf3drTRhks', mood: '🚀 Flow', title: 'Modo Flow — Chill Deep House Mix', requestedBy: 'Emisora por Ánimo', isLive: false },
   { id: 'd0MeskbA0ec', mood: '☀️ Positivo', title: 'Modo Buena Vibra — Slow Mornings Jazzy Beats', requestedBy: 'Emisora por Ánimo', isLive: false },
+  { id: 'VNBZFvIaTMU', mood: '🌴 Afrobeat Vibes', title: 'Modo Afrobeat Vibes — Soulful Afrobeats Mix (2h)', requestedBy: 'Emisora por Ánimo', isLive: false },
+  { id: 'wzqqxhGcXR4', mood: '💃 Latin Music', title: 'Modo Latin Music — Reggaeton Chill & Tropical Vibes', requestedBy: 'Emisora por Ánimo', isLive: false },
 ];
 
 export async function GET() {
