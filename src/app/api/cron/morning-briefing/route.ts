@@ -88,24 +88,67 @@ export async function POST(request: Request) {
     }
 
     if (mode === 'seo_daily') {
-      const [radar, intent, sitemapRes, homeRes, invRes] = await Promise.all([
+      // 1. Refresh & fetch SEO Radar, GEO (llms.txt), PageSpeed CWV, and link integrity
+      await fetch('https://coppergiant.com/api/seo-radar/run', { method: 'POST', cache: 'no-store' }).catch(() => null);
+
+      const [radar, intent, sitemapRes, homeRes, invRes, llmsRes, psiDesktop, psiMobile, newsHtml] = await Promise.all([
         fetch('https://coppergiant.com/api/seo-radar', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         fetch('https://coppergiant.com/api/investor-intent', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
         fetch('https://coppergiant.com/sitemap.xml', { cache: 'no-store' }).then((r) => ({ ok: r.ok, status: r.status })).catch(() => ({ ok: false, status: 0 })),
         fetch('https://coppergiant.com/', { method: 'HEAD', cache: 'no-store' }).then((r) => r.status).catch(() => 0),
         fetch('https://coppergiant.com/investors.html', { method: 'HEAD', cache: 'no-store' }).then((r) => r.status).catch(() => 0),
+        fetch('https://coppergiant.com/llms.txt', { method: 'HEAD', cache: 'no-store' }).then((r) => r.status).catch(() => 0),
+        fetch('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=https://coppergiant.com/&strategy=desktop&category=performance')
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch('https://www.googleapis.com/pagespeedonline/v5/runPagespeed?url=https://coppergiant.com/&strategy=mobile&category=performance')
+          .then((r) => (r.ok ? r.json() : null))
+          .catch(() => null),
+        fetch('https://coppergiant.com/news.html', { cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => ''),
       ]);
 
+      // Check News Release PDF links for 404s (Idea 6)
+      const pdfLinks = Array.from(newsHtml.matchAll(/href=["']([^"']+\.pdf)["']/gi))
+        .map((m) => (m[1].startsWith('http') ? m[1] : `https://coppergiant.com/${m[1].replace(/^\//, '')}`))
+        .slice(0, 12);
+      const brokenLinks: string[] = [];
+      await Promise.all(
+        pdfLinks.map(async (u) => {
+          const st = await fetch(u, { method: 'HEAD', cache: 'no-store' }).then((r) => r.status).catch(() => 0);
+          if (st >= 400 || st === 0) brokenLinks.push(`${u} (HTTP ${st})`);
+        })
+      );
+
+      // Extract Core Web Vitals summary (Idea 4)
+      const cwvDesktopScore = psiDesktop?.lighthouseResult?.categories?.performance?.score != null
+        ? Math.round(psiDesktop.lighthouseResult.categories.performance.score * 100)
+        : 'N/A';
+      const cwvDesktopLcp = psiDesktop?.lighthouseResult?.audits?.['largest-contentful-paint']?.displayValue || 'N/A';
+      const cwvMobileScore = psiMobile?.lighthouseResult?.categories?.performance?.score != null
+        ? Math.round(psiMobile.lighthouseResult.categories.performance.score * 100)
+        : 'N/A';
+      const cwvMobileLcp = psiMobile?.lighthouseResult?.audits?.['largest-contentful-paint']?.displayValue || 'N/A';
+
+      // Compare against previous snapshot for ranking drops (Idea 2 & 3)
       const results = Array.isArray(radar?.latest?.results) ? radar.latest.results : [];
+      const prevMap = new Map<string, number | null>(
+        (Array.isArray(radar?.previous?.results) ? radar.previous.results : []).map((p: any) => [p.q, p.rank])
+      );
       const rankSummary = results
-        .map((r: any) => `${r.q}: #${r.rank ?? 'N/A'} (AI Overview: ${r.hasAiOverview ? 'Sí' : 'No'}, Citado: ${r.aiCited ? 'Sí' : 'No'})`)
+        .map((r: any) => {
+          const prev = prevMap.get(r.q);
+          const delta = typeof prev === 'number' && typeof r.rank === 'number' ? prev - r.rank : 0;
+          const deltaLabel = delta !== 0 ? ` (${delta > 0 ? `+${delta}` : delta})` : '';
+          return `${r.q}: #${r.rank ?? 'N/A'}${deltaLabel} | AI Overview: ${r.hasAiOverview ? 'Sí' : 'No'} | Citado: ${r.aiCited ? 'Sí' : 'No'}`;
+        })
         .join('\n');
 
       let reportText =
         `📈 *Informe Diario Proactivo SEO — coppergiant.com*\n` +
-        `• *Salud HTTP:* Home \`${homeRes}\` | Investors \`${invRes}\` | Sitemap \`${sitemapRes.status}\`\n` +
-        `• *Páginas indexadas (Radar):* ${radar?.latest?.indexedCount ?? 'N/A'}\n` +
-        (rankSummary ? `\n*Rankings rastreados:*\n${rankSummary}\n` : '');
+        `• *Salud & GEO:* Home \`${homeRes}\` | Investors \`${invRes}\` | Sitemap \`${sitemapRes.status}\` | llms.txt \`${llmsRes}\`\n` +
+        `• *Core Web Vitals (PSI):* Desktop ${cwvDesktopScore}/100 (LCP ${cwvDesktopLcp}) | Mobile ${cwvMobileScore}/100 (LCP ${cwvMobileLcp})\n` +
+        `• *PDFs / Enlaces rotos revisados (${pdfLinks.length}):* ${brokenLinks.length === 0 ? '0 rotos ✅' : brokenLinks.join(', ')}\n` +
+        (rankSummary ? `\n*Rankings & GEO:*\n${rankSummary}\n` : '');
 
       const geminiKey = process.env.GEMINI_API_KEY;
       if (geminiKey) {
@@ -113,18 +156,21 @@ export async function POST(request: Request) {
           const genAI = new GoogleGenerativeAI(geminiKey);
           const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
           const aiRes = await model.generateContent(
-            `Eres Argus + Prometheus + Athena, equipo SEO proactivo de Copper Giant Resources Corp. (TSXV: CGNT, coppergiant.com).
+            `Eres Argus + Prometheus + Athena, equipo SEO/GEO proactivo de Copper Giant Resources Corp. (TSXV: CGNT, coppergiant.com).
 Con estos datos reales de hoy:
-- Home HTTP: ${homeRes} | Investors HTTP: ${invRes} | Sitemap HTTP: ${sitemapRes.status}
-- Páginas indexadas (seo-radar): ${radar?.latest?.indexedCount ?? 'N/A'} (último scan: ${radar?.latest?.timestamp ?? 'N/A'})
-- Rankings:
+- Home HTTP: ${homeRes} | Investors HTTP: ${invRes} | Sitemap HTTP: ${sitemapRes.status} | llms.txt HTTP: ${llmsRes}
+- Core Web Vitals (PageSpeed): Desktop ${cwvDesktopScore}/100 (LCP ${cwvDesktopLcp}) | Mobile ${cwvMobileScore}/100 (LCP ${cwvMobileLcp})
+- PDFs/Enlaces revisados (${pdfLinks.length}): ${brokenLinks.length === 0 ? '0 rotos' : brokenLinks.join(', ')}
+- Páginas indexadas (seo-radar): ${radar?.latest?.indexedCount ?? 'N/A'}
+- Rankings & AI Overviews:
 ${rankSummary || 'Sin datos recientes'}
-- Investor Intent segments: ${JSON.stringify(intent?.segments || {})}
+- Investor Intent: ${JSON.stringify(intent?.segments || {})}
 
-Redacta un informe diario breve y accionable para Slack (usa UN SOLO asterisco *negrita*, viñetas •, nunca **doble**) con estas 3 secciones:
-1. *Situación Actual SEO & Indexación*
+REGLA ESTRICTA: NO sugieras crear artículos de blog ni noticias inventadas (solo se publican News Releases oficiales). Enfoca las recomendaciones en meta tags, CTR, FAQPage, llms.txt/GEO, Core Web Vitals y enlaces.
+Redacta un informe diario breve para Slack (UN SOLO asterisco *negrita*, viñetas •, nunca **doble**) con:
+1. *Situación Actual SEO, GEO & CWV*
 2. *Hallazgos Importantes de Hoy*
-3. *3 Ideas Concretas de Mejora Continua*
+3. *Mejoras Concretas (On-Page / GEO / Velocidad)*
 Firma al final: _👁️ Intervención: Argus + Prometheus + Athena_`
           );
           const txt = aiRes.response.text()?.trim();
@@ -141,7 +187,13 @@ Firma al final: _👁️ Intervención: Argus + Prometheus + Athena_`
         iconEmoji: ':eye:',
       });
 
-      return NextResponse.json({ success: true, mode, posted });
+      return NextResponse.json({
+        success: true,
+        mode,
+        cwv: { cwvDesktopScore, cwvDesktopLcp, cwvMobileScore, cwvMobileLcp },
+        brokenLinksCount: brokenLinks.length,
+        posted,
+      });
     }
 
     if (mode === 'market_brevo') {
