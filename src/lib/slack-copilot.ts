@@ -688,8 +688,15 @@ export async function handleSlackMessageEvent(event: {
     ? await extractSlackAttachmentsForGemini(event.files!)
     : { textBlocks: [], multimodalParts: [] };
 
+  const defaultFilePrompt =
+    String(event.channel || '') === SLACK_CHANNELS.irReleases()
+      ? 'Acaban de subir este documento sin instrucciones en #ir-releases-y-deck. Léelo completo, extrae cifras clave (pozos, CuEq, MRE, fechas, citas) y propón qué actualizar en el SSOT y en coppergiant.com (news.html, investors.html, llms.txt), esperando confirmación para aplicar y desplegar.'
+      : isZeusChannel
+        ? 'Acaban de subir este documento/MD de MIO o nota sin instrucciones en #zeus-ian-doctrina. Léelo completo, extrae las reglas/criterios clave de Ian Harris y propón guardarlas como doctrina oficial con save_zeus_doctrine.'
+        : 'Acaban de subir este archivo sin instrucciones. Entrega un resumen ejecutivo con los 5 puntos clave y sugiere 2 acciones o tareas concretas para el equipo.';
+
   const effectivePrompt = [
-    rawText || 'Analiza los archivos adjuntos y entrega un resumen ejecutivo con los puntos clave.',
+    rawText || defaultFilePrompt,
     ...textBlocks,
   ].join('\n\n');
 

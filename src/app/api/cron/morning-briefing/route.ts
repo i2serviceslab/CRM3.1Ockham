@@ -10,6 +10,14 @@ import {
   getActiveZeusDoctrinesBlock,
   reviewRecentAgentActivity,
 } from '@/lib/zeus-doctrine';
+import {
+  runDjGreeting,
+  runIrReleaseRadar,
+  runMarketAndIntentPulse,
+  runPostDeployAudit,
+  runRoadshowFollowupWatch,
+  runTeamHandoffAndHygiene,
+} from '@/lib/slack-proactive';
 
 export async function POST(request: Request) {
   try {
@@ -291,6 +299,44 @@ Cierra con: _Intervención: ⚡ Zeus_`
       });
 
       return NextResponse.json({ success: true, mode, alignment, posted });
+    }
+
+    if (mode === 'proactive_morning') {
+      const [irRadar, djMorning, roadshowWatch] = await Promise.all([
+        runIrReleaseRadar(),
+        runDjGreeting('morning'),
+        runRoadshowFollowupWatch(),
+      ]);
+      return NextResponse.json({ success: true, mode, irRadar, djMorning, roadshowWatch });
+    }
+
+    if (mode === 'proactive_pulse') {
+      const [marketPulse, roadshowWatch] = await Promise.all([
+        runMarketAndIntentPulse(),
+        runRoadshowFollowupWatch(),
+      ]);
+      return NextResponse.json({ success: true, mode, marketPulse, roadshowWatch });
+    }
+
+    if (mode === 'proactive_evening') {
+      const [celebration, handoff] = await Promise.all([
+        runTeamHandoffAndHygiene('celebration'),
+        runTeamHandoffAndHygiene('handoff'),
+      ]);
+      return NextResponse.json({ success: true, mode, celebration, handoff });
+    }
+
+    if (mode === 'proactive_friday') {
+      const [djFriday, hygiene] = await Promise.all([
+        runDjGreeting('friday'),
+        runTeamHandoffAndHygiene('hygiene'),
+      ]);
+      return NextResponse.json({ success: true, mode, djFriday, hygiene });
+    }
+
+    if (mode === 'post_deploy_audit') {
+      const audit = await runPostDeployAudit();
+      return NextResponse.json({ success: true, mode, audit });
     }
 
     if (mode === 'market_brevo') {
