@@ -10,6 +10,9 @@ export const SLACK_CHANNELS = {
   music: () => process.env.SLACK_MUSIC_CHANNEL_ID || 'C0CS8R9PYCB',   // #musica-y-vibe
   social: () => process.env.SLACK_SOCIAL_CHANNEL_ID || 'C0CT92RU8AU', // #ia-contenido-social
   seo: () => process.env.SLACK_SEO_CHANNEL_ID || 'C0CSDAPA8RM',       // #seo-radar
+  irReleases: () => process.env.SLACK_IR_CHANNEL_ID || 'C0CSWE48VRQ', // #ir-releases-y-deck
+  roadshows: () => process.env.SLACK_ROADSHOWS_CHANNEL_ID || 'C0CSQD29BDH', // #roadshows-y-agenda
+  directory: () => process.env.SLACK_DIRECTORY_CHANNEL_ID || 'C0CRZ9PBNB1', // #directorio-ir
 };
 
 export function isSlackConfigured(): boolean {

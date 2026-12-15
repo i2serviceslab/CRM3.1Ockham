@@ -178,6 +178,58 @@ export async function githubPatchFile(params: {
   };
 }
 
+export async function githubUploadBinary(params: {
+  repoKey: string;
+  filePath: string;
+  buffer: Buffer;
+  commitMessage: string;
+}) {
+  const { owner, repo, branch, label } = resolveRepo(params.repoKey);
+  const cleanPath = String(params.filePath || '').replace(/^\/+/, '');
+  if (!cleanPath) return { ok: false, error: 'filePath es requerido.' };
+
+  const headers = getGitHubHeaders();
+  const url = `https://api.github.com/repos/${owner}/${repo}/contents/${cleanPath}?ref=${branch}`;
+  const getRes = await fetch(url, { headers, cache: 'no-store' });
+
+  let currentSha: string | undefined;
+  if (getRes.ok) {
+    const existing = await getRes.json();
+    currentSha = existing.sha;
+  } else if (getRes.status !== 404) {
+    const txt = await getRes.text().catch(() => '');
+    return { ok: false, error: `Error consultando ${cleanPath} (${getRes.status}): ${txt.slice(0, 200)}` };
+  }
+
+  const putUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${cleanPath}`;
+  const putRes = await fetch(putUrl, {
+    method: 'PUT',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: params.commitMessage.trim(),
+      content: params.buffer.toString('base64'),
+      branch,
+      ...(currentSha ? { sha: currentSha } : {}),
+    }),
+  });
+
+  if (!putRes.ok) {
+    const txt = await putRes.text().catch(() => '');
+    return { ok: false, error: `Error subiendo binario a GitHub (${putRes.status}): ${txt.slice(0, 240)}` };
+  }
+
+  const putData = await putRes.json();
+  return {
+    ok: true,
+    repo: label,
+    path: cleanPath,
+    bytes: params.buffer.length,
+    commitSha: putData?.commit?.sha,
+    commitUrl: putData?.commit?.html_url,
+    message: params.commitMessage.trim(),
+  };
+}
+
 export async function triggerEasyPanelDeploy(target: string) {
   const key = String(target || 'web').toLowerCase() === 'crm' ? 'crm' : 'web';
   const webhookUrl =

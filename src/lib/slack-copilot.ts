@@ -5,7 +5,8 @@ import { COPPER_GIANT_TENANT_ID } from '@/lib/auth';
 import { parseCardImage } from '@/lib/card-ocr';
 import { getCopperFactsPromptBlock } from '@/lib/copper-facts';
 import { getGhlConfig, getGhlEcosystemSummary, ghlFetch, syncContactToBrevo, upsertContactToGhl } from '@/lib/ghl';
-import { githubListFiles, githubPatchFile, githubReadFile, triggerEasyPanelDeploy } from '@/lib/github-remote-ops';
+import { getCopperFactsSSOT } from '@/lib/copper-facts';
+import { githubListFiles, githubPatchFile, githubReadFile, githubUploadBinary, triggerEasyPanelDeploy } from '@/lib/github-remote-ops';
 import {
   addSlackReaction,
   downloadSlackFile,
@@ -50,26 +51,29 @@ function resolveInterveningAgents(rawText: string, calledTools: string[]): { pri
     if (['compare_mining_peers', 'get_web_intelligence_and_brevo'].includes(t)) {
       keys.add('PROMETHEUS');
     }
-    if (['get_system_health', 'github_list_files', 'github_read_file', 'github_patch_file', 'trigger_easypanel_deploy'].includes(t)) {
+    if (['get_system_health', 'github_list_files', 'github_read_file', 'github_patch_file', 'github_upload_slack_file', 'trigger_easypanel_deploy', 'inspect_live_url'].includes(t)) {
       keys.add('HEPHAESTUS');
     }
     if (['run_seo_radar_now'].includes(t)) {
       keys.add('ARGUS');
       keys.add('HEPHAESTUS');
     }
-    if (['find_duplicates'].includes(t)) {
+    if (['find_duplicates', 'merge_duplicate_contacts'].includes(t)) {
       keys.add('THEMIS');
     }
     if (['create_social_draft'].includes(t)) {
       keys.add('IRIS');
     }
-    if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'schedule_dm_reminder'].includes(t)) {
+    if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'create_or_update_roadshow', 'schedule_dm_reminder'].includes(t)) {
       keys.add('CHRONOS');
+    }
+    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement'].includes(t)) {
+      keys.add('PLUTUS');
     }
     if (['generate_meeting_minutes', 'get_crm_and_ghl_summary'].includes(t)) {
       keys.add('METIS');
     }
-    if (['search_contacts', 'create_or_update_contact', 'list_tasks', 'complete_task', 'create_task', 'add_contact_note', 'export_contacts_csv'].includes(t)) {
+    if (['search_contacts', 'create_or_update_contact', 'batch_update_contacts_stage', 'list_tasks', 'complete_task', 'create_task', 'add_contact_note', 'export_contacts_csv'].includes(t)) {
       keys.add('HERMES');
     }
   }
@@ -618,6 +622,13 @@ export async function handleSlackMessageEvent(event: {
   const isTeamChannel = String(event.channel || '') === SLACK_CHANNELS.team();
   const isSeoChannel = String(event.channel || '') === SLACK_CHANNELS.seo();
   const isMusicChannel = String(event.channel || '') === SLACK_CHANNELS.music();
+  const isOperationalChannel = [
+    SLACK_CHANNELS.irReleases(),
+    SLACK_CHANNELS.roadshows(),
+    SLACK_CHANNELS.leads(),
+    SLACK_CHANNELS.directory(),
+    SLACK_CHANNELS.alerts(),
+  ].includes(String(event.channel || ''));
   const threadTs = event.thread_ts || event.ts;
 
   const userInfo = await getSlackUserInfo(event.user);
@@ -632,7 +643,7 @@ export async function handleSlackMessageEvent(event: {
 
   const hasFiles = Array.isArray(event.files) && event.files.length > 0;
   if (!rawText && !hasFiles) return;
-  if (!isMention && !isDirectMsg && !isTeamChannel && !isSeoChannel) return;
+  if (!isMention && !isDirectMsg && !isTeamChannel && !isSeoChannel && !isOperationalChannel) return;
 
   // 1. Standalone business-card OCR or standalone voice-note transcription (no custom prompt, or explicit card scan request)
   if (hasFiles) {
@@ -945,6 +956,90 @@ export async function handleSlackMessageEvent(event: {
             description: 'Ejecuta inmediatamente el escaneo en vivo de SEO Radar en coppergiant.com (/api/seo-radar/run) para refrescar rankings, GEO y estado.',
             parameters: { type: SchemaType.OBJECT, properties: {} },
           },
+          {
+            name: 'github_upload_slack_file',
+            description: 'Sube un archivo adjunto (ej. PDF de Presentación Corporativa o News Release) del mensaje actual de Slack directamente al repositorio de GitHub (coppergiant.com o CRM). Requiere SUPER_ADMIN o ADMIN.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                repoKey: { type: SchemaType.STRING, description: '"web" o "crm".' },
+                targetPath: { type: SchemaType.STRING, description: 'Ruta destino en GitHub, ej. "proposal/assets/corporate-presentation.pdf".' },
+                slackFileName: { type: SchemaType.STRING, description: 'Nombre del archivo adjunto en Slack (opcional si solo hay uno).' },
+                commitMessage: { type: SchemaType.STRING },
+              },
+              required: ['repoKey', 'targetPath', 'commitMessage'],
+            },
+          },
+          {
+            name: 'merge_duplicate_contacts',
+            description: 'Fusiona contactos duplicados en el CRM por email, conservando el contacto principal, moviendo su historial y eliminando los duplicados. Requiere SUPER_ADMIN o ADMIN.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                email: { type: SchemaType.STRING, description: 'Email del grupo duplicado a fusionar.' },
+                keepContactId: { type: SchemaType.STRING, description: 'Opcional: ID exacto del contacto a conservar.' },
+              },
+              required: ['email'],
+            },
+          },
+          {
+            name: 'batch_update_contacts_stage',
+            description: 'Actualiza en lote la etapa (stage) de múltiples contactos en el CRM y los sincroniza con GoHighLevel. Requiere SUPER_ADMIN o ADMIN.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                newStage: { type: SchemaType.STRING, description: 'Nueva etapa (ej. "Deck Sent", "Meeting Scheduled", "Due Diligence").' },
+                fromStage: { type: SchemaType.STRING, description: 'Filtrar por etapa actual.' },
+                investorType: { type: SchemaType.STRING, description: 'Filtrar por tipo de inversor.' },
+                emails: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING }, description: 'Lista opcional de emails específicos.' },
+              },
+              required: ['newStage'],
+            },
+          },
+          {
+            name: 'create_or_update_roadshow',
+            description: 'Crea un nuevo evento de Roadshow/Summit o agrega una reunión con un contacto existente al roadshow.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                eventName: { type: SchemaType.STRING },
+                city: { type: SchemaType.STRING },
+                country: { type: SchemaType.STRING },
+                dates: { type: SchemaType.STRING },
+                boothNumber: { type: SchemaType.STRING },
+                meetingContactEmail: { type: SchemaType.STRING, description: 'Email o nombre del contacto para agendar reunión en el roadshow.' },
+                meetingTime: { type: SchemaType.STRING },
+                meetingTopic: { type: SchemaType.STRING },
+              },
+              required: ['eventName'],
+            },
+          },
+          {
+            name: 'send_followup_email',
+            description: 'Envía un correo de follow-up personalizado vía Brevo a un contacto/inversor incluyendo el enlace a la Presentación Corporativa oficial, y lo registra en el CRM. Requiere SUPER_ADMIN o ADMIN.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                email: { type: SchemaType.STRING },
+                name: { type: SchemaType.STRING },
+                subject: { type: SchemaType.STRING },
+                bodyHtml: { type: SchemaType.STRING, description: 'Cuerpo HTML o texto del follow-up personalizado.' },
+                includePresentationLink: { type: SchemaType.BOOLEAN },
+              },
+              required: ['email', 'subject', 'bodyHtml'],
+            },
+          },
+          {
+            name: 'inspect_live_url',
+            description: 'Inspecciona en vivo una URL (HTTP status, tiempo de respuesta y headers/snippet) para diagnosticar alertas de Argus o caídas.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                url: { type: SchemaType.STRING },
+              },
+              required: ['url'],
+            },
+          },
         ],
       },
     ],
@@ -963,7 +1058,12 @@ REGLAS:
 6. Si piden recordar algo por DM, usa \`schedule_dm_reminder\`. Si piden quién abrió/hizo clic en Brevo, usa \`get_brevo_campaign_engagement\`.
 7. Si piden traducir textos EN <-> ES, aplica terminología técnica minera oficial NI 43-101 (porphyry, CuEq, indicated/inferred resources, drill hole).
 8. EJECUCIÓN REMOTA DE CÓDIGO Y DESPLIEGUE: Cuando un usuario con rol SUPER_ADMIN o ADMIN pida aplicar mejoras SEO, ON-page, GEO, llms.txt, schema JSON-LD, velocidad o corregir bugs en coppergiant.com (repoKey="web") o en el CRM (repoKey="crm"), SÍ puedes ejecutarlo directamente: primero lista/lee el archivo real con \`github_list_files\` y \`github_read_file\`, luego aplica el cambio con \`github_patch_file\` y dispara el despliegue con \`trigger_easypanel_deploy\`. NUNCA respondas que solo tienes herramientas de lectura ni inventes archivos que no hayas leído antes.
-9. IMPORTANTE DE FORMATO SLACK: Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.`;
+9. CANALES OPERATIVOS DEDICADOS:
+   • En #ir-releases-y-deck: si suben un PDF de News Release o Corporate Presentation, léelo, propón o aplica actualizaciones en \`Repowebcopper\` (\`news.html\`, \`investors.html\`, \`llms.txt\`, \`server.js\` / SSOT, o sube el PDF con \`github_upload_slack_file\`) y despliega la web con \`trigger_easypanel_deploy(target="web")\`.
+   • En #crm-leads / #directorio-ir: ejecuta fusión de duplicados (\`merge_duplicate_contacts\`), cambios de etapa en lote CRM+GHL (\`batch_update_contacts_stage\`), notas, tareas y exportaciones CSV.
+   • En #alertas-argus: diagnostica URLs en vivo (\`inspect_live_url\`), revisa código en GitHub y reinicia/redespliega servicios (\`trigger_easypanel_deploy\`) cuando se autorice.
+   • En #roadshows-y-agenda: gestiona eventos y reuniones (\`create_or_update_roadshow\`), minutas (\`generate_meeting_minutes\`) y envía follow-ups con el Deck vía Brevo (\`send_followup_email\`).
+10. IMPORTANTE DE FORMATO SLACK: Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.`;
 
   try {
     const threadMessages = event.thread_ts
@@ -1502,6 +1602,162 @@ REGLAS:
             .then((r) => r.json().catch(() => ({ ok: r.ok, status: r.status })))
             .catch((e: any) => ({ ok: false, error: e?.message }));
           resultData = runRes;
+        } else if (call.name === 'github_upload_slack_file') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: `Permiso denegado: tu rol (${role}) no puede subir archivos a GitHub.` };
+          } else {
+            const files = event.files || [];
+            const wantedName = String(args.slackFileName || '').toLowerCase();
+            const targetFile =
+              files.find((f) => wantedName && String(f.name || '').toLowerCase().includes(wantedName)) ||
+              files.find((f) => /\.pdf$/i.test(String(f.name || ''))) ||
+              files[0];
+            if (!targetFile?.url_private_download) {
+              resultData = { ok: false, error: 'No encontré ningún archivo adjunto descargable en este mensaje de Slack.' };
+            } else {
+              const dl = await downloadSlackFile(targetFile.url_private_download);
+              if (!dl) {
+                resultData = { ok: false, error: 'Error descargando archivo de Slack.' };
+              } else {
+                resultData = await githubUploadBinary({
+                  repoKey: String(args.repoKey || 'web'),
+                  filePath: String(args.targetPath || ''),
+                  buffer: dl,
+                  commitMessage: String(args.commitMessage || `chore(ir): upload ${targetFile.name} from Slack`),
+                });
+                await auditSlackAction('REMOTE_GITHUB_BINARY_UPLOAD', `[${userInfo.name}] ${args.repoKey}:${args.targetPath}`, resultData);
+              }
+            }
+          }
+        } else if (call.name === 'merge_duplicate_contacts') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: 'Permiso denegado: se requiere SUPER_ADMIN o ADMIN.' };
+          } else {
+            const email = String(args.email || '').trim().toLowerCase();
+            const matches = await prisma.contact.findMany({
+              where: { email: { equals: email } },
+              orderBy: [{ leadScore: 'desc' }, { createdAt: 'asc' }],
+            });
+            if (matches.length < 2) {
+              resultData = { ok: false, message: `Solo hay ${matches.length} contacto(s) con email ${email}.` };
+            } else {
+              const keeper = (args.keepContactId && matches.find((c) => c.id === args.keepContactId)) || matches[0];
+              const toRemove = matches.filter((c) => c.id !== keeper.id);
+              const removeIds = toRemove.map((c) => c.id);
+              await prisma.timelineActivity.updateMany({
+                where: { contactId: { in: removeIds } },
+                data: { contactId: keeper.id },
+              });
+              await prisma.summitMeeting.updateMany({
+                where: { contactId: { in: removeIds } },
+                data: { contactId: keeper.id },
+              });
+              await prisma.contact.deleteMany({ where: { id: { in: removeIds } } });
+              await auditSlackAction('SLACK_MERGE_DUPLICATES', `[${userInfo.name}] Merged ${removeIds.length} duplicates into ${keeper.name} (${email})`, { keeperId: keeper.id, removed: removeIds.length });
+              resultData = { ok: true, kept: { id: keeper.id, name: keeper.name, email: keeper.email }, removedCount: removeIds.length };
+            }
+          }
+        } else if (call.name === 'batch_update_contacts_stage') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: 'Permiso denegado: se requiere SUPER_ADMIN o ADMIN.' };
+          } else {
+            const newStage = String(args.newStage || '').trim();
+            const emailList = Array.isArray(args.emails) ? args.emails.map((e: any) => String(e).trim().toLowerCase()).filter(Boolean) : [];
+            const contacts = await prisma.contact.findMany({
+              where: {
+                ...(args.fromStage ? { stage: { contains: String(args.fromStage) } } : {}),
+                ...(args.investorType ? { investorType: { contains: String(args.investorType) } } : {}),
+                ...(emailList.length > 0 ? { email: { in: emailList } } : {}),
+              },
+              take: 50,
+            });
+            let updated = 0;
+            for (const c of contacts) {
+              await prisma.contact.update({ where: { id: c.id }, data: { stage: newStage } });
+              await prisma.timelineActivity.create({
+                data: { contactId: c.id, type: 'STAGE_CHANGE', title: `Etapa -> ${newStage}`, description: `Actualización en lote desde Slack por ${userInfo.name}.` },
+              }).catch(() => {});
+              upsertContactToGhl({ name: c.name, email: c.email || undefined, phone: c.phone || undefined, company: c.company || undefined, tags: newStage }).catch(() => {});
+              updated++;
+            }
+            await auditSlackAction('SLACK_BATCH_STAGE', `[${userInfo.name}] Updated ${updated} contacts to ${newStage}`, { updated, newStage });
+            resultData = { ok: true, updatedCount: updated, newStage };
+          }
+        } else if (call.name === 'create_or_update_roadshow') {
+          const eventName = String(args.eventName || '').trim();
+          let ev = await prisma.roadshowEvent.findFirst({ where: { name: { contains: eventName } } });
+          if (!ev) {
+            ev = await prisma.roadshowEvent.create({
+              data: {
+                tenantId: COPPER_GIANT_TENANT_ID,
+                name: eventName,
+                city: String(args.city || 'TBD'),
+                country: String(args.country || 'TBD'),
+                dates: String(args.dates || 'TBD'),
+                boothNumber: args.boothNumber ? String(args.boothNumber) : null,
+              },
+            });
+          }
+          let meetingCreated: any = null;
+          if (args.meetingContactEmail) {
+            const q = String(args.meetingContactEmail).trim();
+            const contact = await prisma.contact.findFirst({ where: { OR: [{ email: q.toLowerCase() }, { name: { contains: q } }] } });
+            if (contact) {
+              meetingCreated = await prisma.summitMeeting.create({
+                data: {
+                  eventId: ev.id,
+                  contactId: contact.id,
+                  time: String(args.meetingTime || 'TBD'),
+                  topic: String(args.meetingTopic || 'Investor Meeting'),
+                },
+              });
+            }
+          }
+          resultData = { ok: true, roadshow: ev, meetingCreated };
+        } else if (call.name === 'send_followup_email') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: 'Permiso denegado: se requiere SUPER_ADMIN o ADMIN.' };
+          } else {
+            const brevoKey = process.env.BREVO_API_KEY;
+            const targetEmail = String(args.email || '').trim().toLowerCase();
+            if (!brevoKey || !targetEmail) {
+              resultData = { sent: false, error: !brevoKey ? 'BREVO_API_KEY no configurada' : 'Email requerido' };
+            } else {
+              const facts = await getCopperFactsSSOT();
+              const presUrl = facts.company.presentationUrl || 'https://coppergiant.com/assets/corporate-presentation.pdf';
+              const extraLink = args.includePresentationLink !== false
+                ? `<p>Access our latest Corporate Presentation (${facts.company.presentationInfo || 'Copper Giant Resources Corp.'}): <a href="${presUrl}">${presUrl}</a></p>`
+                : '';
+              const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+                method: 'POST',
+                headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', Accept: 'application/json' },
+                body: JSON.stringify({
+                  sender: { name: 'Copper Giant Resources Corp.', email: 'info@coppergiant.com' },
+                  to: [{ email: targetEmail, name: String(args.name || targetEmail.split('@')[0]) }],
+                  subject: String(args.subject),
+                  htmlContent: `${String(args.bodyHtml)}${extraLink}<p>Best regards,<br/>Copper Giant Investor Relations</p>`,
+                }),
+              });
+              const matched = await prisma.contact.findFirst({ where: { email: targetEmail } });
+              if (matched && res.ok) {
+                await prisma.timelineActivity.create({
+                  data: { contactId: matched.id, type: 'EMAIL', title: `Follow-up: ${String(args.subject).slice(0, 80)}`, description: `Enviado desde Slack por ${userInfo.name}.` },
+                }).catch(() => {});
+              }
+              resultData = { sent: res.ok, status: res.status, to: targetEmail };
+            }
+          }
+        } else if (call.name === 'inspect_live_url') {
+          const targetUrl = String(args.url || 'https://coppergiant.com').trim();
+          const t0 = Date.now();
+          try {
+            const r = await fetch(targetUrl, { headers: { 'User-Agent': 'CopperGiant-Argus/1.0' }, cache: 'no-store' });
+            const ms = Date.now() - t0;
+            const txt = await r.text().catch(() => '');
+            resultData = { ok: r.ok, url: targetUrl, status: r.status, latencyMs: ms, contentLength: txt.length, preview: txt.slice(0, 400) };
+          } catch (e: any) {
+            resultData = { ok: false, url: targetUrl, latencyMs: Date.now() - t0, error: e?.message };
+          }
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
