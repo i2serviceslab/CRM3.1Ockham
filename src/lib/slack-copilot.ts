@@ -5,6 +5,7 @@ import { COPPER_GIANT_TENANT_ID } from '@/lib/auth';
 import { parseCardImage } from '@/lib/card-ocr';
 import { getCopperFactsPromptBlock } from '@/lib/copper-facts';
 import { getGhlConfig, getGhlEcosystemSummary, ghlFetch, syncContactToBrevo, upsertContactToGhl } from '@/lib/ghl';
+import { githubListFiles, githubPatchFile, githubReadFile, triggerEasyPanelDeploy } from '@/lib/github-remote-ops';
 import {
   addSlackReaction,
   downloadSlackFile,
@@ -49,7 +50,11 @@ function resolveInterveningAgents(rawText: string, calledTools: string[]): { pri
     if (['compare_mining_peers', 'get_web_intelligence_and_brevo'].includes(t)) {
       keys.add('PROMETHEUS');
     }
-    if (['get_system_health'].includes(t)) {
+    if (['get_system_health', 'github_list_files', 'github_read_file', 'github_patch_file', 'trigger_easypanel_deploy'].includes(t)) {
+      keys.add('HEPHAESTUS');
+    }
+    if (['run_seo_radar_now'].includes(t)) {
+      keys.add('ARGUS');
       keys.add('HEPHAESTUS');
     }
     if (['find_duplicates'].includes(t)) {
@@ -882,6 +887,64 @@ export async function handleSlackMessageEvent(event: {
             description: 'Consulta métricas detalladas de aperturas, clics, rebotes y contactos recientes en Brevo.',
             parameters: { type: SchemaType.OBJECT, properties: {} },
           },
+          {
+            name: 'github_list_files',
+            description: 'Lista archivos o carpetas en el repositorio de la web coppergiant.com (repoKey="web") o del CRM (repoKey="crm").',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                repoKey: { type: SchemaType.STRING, description: '"web" para coppergiant.com (Repowebcopper) o "crm" para CopperCRM (CRM3.1Ockham).' },
+                dirPath: { type: SchemaType.STRING, description: 'Ruta relativa dentro del repo (vacío para raíz).' },
+              },
+              required: ['repoKey'],
+            },
+          },
+          {
+            name: 'github_read_file',
+            description: 'Lee el código o contenido real de un archivo en GitHub (coppergiant.com o CopperCRM) con numeración de líneas.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                repoKey: { type: SchemaType.STRING, description: '"web" o "crm".' },
+                filePath: { type: SchemaType.STRING, description: 'Ruta exacta del archivo, ej. "proposal/index.html" o "llms.txt".' },
+                startLine: { type: SchemaType.NUMBER },
+                endLine: { type: SchemaType.NUMBER },
+              },
+              required: ['repoKey', 'filePath'],
+            },
+          },
+          {
+            name: 'github_patch_file',
+            description: 'Edita o crea un archivo real en GitHub (coppergiant.com o CopperCRM) y hace commit en main. Requiere rol SUPER_ADMIN o ADMIN. Úsala cuando pidan aplicar mejoras SEO/ON-page/GEO/llms.txt o corregir código.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                repoKey: { type: SchemaType.STRING, description: '"web" para coppergiant.com o "crm" para CopperCRM.' },
+                filePath: { type: SchemaType.STRING, description: 'Ruta del archivo en GitHub.' },
+                target: { type: SchemaType.STRING, description: 'Bloque exacto de texto actual a reemplazar (obligatorio en mode="patch").' },
+                replacement: { type: SchemaType.STRING, description: 'Nuevo texto que reemplaza al target (o contenido completo si mode="overwrite").' },
+                commitMessage: { type: SchemaType.STRING, description: 'Mensaje descriptivo del commit.' },
+                mode: { type: SchemaType.STRING, description: '"patch" (por defecto, reemplazo exacto) o "overwrite" (archivo nuevo/completo).' },
+              },
+              required: ['repoKey', 'filePath', 'replacement', 'commitMessage'],
+            },
+          },
+          {
+            name: 'trigger_easypanel_deploy',
+            description: 'Dispara el build y despliegue en EasyPanel para "web" (coppergiant.com) o "crm" (CopperCRM) después de hacer commits en GitHub. Requiere rol SUPER_ADMIN o ADMIN.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                target: { type: SchemaType.STRING, description: '"web" o "crm".' },
+              },
+              required: ['target'],
+            },
+          },
+          {
+            name: 'run_seo_radar_now',
+            description: 'Ejecuta inmediatamente el escaneo en vivo de SEO Radar en coppergiant.com (/api/seo-radar/run) para refrescar rankings, GEO y estado.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
         ],
       },
     ],
@@ -899,7 +962,8 @@ REGLAS:
 5. Si piden enviar la presentación corporativa, usa \`send_corporate_presentation\`. Si piden exportar contactos en CSV, usa \`export_contacts_csv\`.
 6. Si piden recordar algo por DM, usa \`schedule_dm_reminder\`. Si piden quién abrió/hizo clic en Brevo, usa \`get_brevo_campaign_engagement\`.
 7. Si piden traducir textos EN <-> ES, aplica terminología técnica minera oficial NI 43-101 (porphyry, CuEq, indicated/inferred resources, drill hole).
-8. IMPORTANTE DE FORMATO SLACK: Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.`;
+8. EJECUCIÓN REMOTA DE CÓDIGO Y DESPLIEGUE: Cuando un usuario con rol SUPER_ADMIN o ADMIN pida aplicar mejoras SEO, ON-page, GEO, llms.txt, schema JSON-LD, velocidad o corregir bugs en coppergiant.com (repoKey="web") o en el CRM (repoKey="crm"), SÍ puedes ejecutarlo directamente: primero lista/lee el archivo real con \`github_list_files\` y \`github_read_file\`, luego aplica el cambio con \`github_patch_file\` y dispara el despliegue con \`trigger_easypanel_deploy\`. NUNCA respondas que solo tienes herramientas de lectura ni inventes archivos que no hayas leído antes.
+9. IMPORTANTE DE FORMATO SLACK: Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.`;
 
   try {
     const threadMessages = event.thread_ts
@@ -934,7 +998,7 @@ REGLAS:
     let response = await chat.sendMessage(messageInput);
     const calledTools: string[] = [];
 
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 8; i++) {
       const calls = response.response.functionCalls();
       if (!calls || calls.length === 0) break;
 
@@ -1403,6 +1467,41 @@ REGLAS:
               })),
             };
           }
+        } else if (call.name === 'github_list_files') {
+          resultData = await githubListFiles(String(args.repoKey || 'web'), String(args.dirPath || ''));
+        } else if (call.name === 'github_read_file') {
+          resultData = await githubReadFile(
+            String(args.repoKey || 'web'),
+            String(args.filePath || ''),
+            args.startLine ? Number(args.startLine) : undefined,
+            args.endLine ? Number(args.endLine) : undefined
+          );
+        } else if (call.name === 'github_patch_file') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: `Permiso denegado: tu rol actual (${role}) no puede modificar repositorios. Se requiere SUPER_ADMIN o ADMIN.` };
+          } else {
+            resultData = await githubPatchFile({
+              repoKey: String(args.repoKey || 'web'),
+              filePath: String(args.filePath || ''),
+              target: args.target !== undefined ? String(args.target) : undefined,
+              replacement: String(args.replacement ?? ''),
+              commitMessage: String(args.commitMessage || 'chore(olimpo): remote update from Slack'),
+              mode: args.mode === 'overwrite' ? 'overwrite' : 'patch',
+            });
+            await auditSlackAction('REMOTE_GITHUB_PATCH', `[${userInfo.name}] ${args.repoKey}:${args.filePath}`, resultData);
+          }
+        } else if (call.name === 'trigger_easypanel_deploy') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: `Permiso denegado: tu rol actual (${role}) no puede disparar deploys.` };
+          } else {
+            resultData = await triggerEasyPanelDeploy(String(args.target || 'web'));
+            await auditSlackAction('REMOTE_DEPLOY_TRIGGER', `[${userInfo.name}] target=${args.target}`, resultData);
+          }
+        } else if (call.name === 'run_seo_radar_now') {
+          const runRes = await fetch('https://coppergiant.com/api/seo-radar/run', { method: 'POST', cache: 'no-store' })
+            .then((r) => r.json().catch(() => ({ ok: r.ok, status: r.status })))
+            .catch((e: any) => ({ ok: false, error: e?.message }));
+          resultData = runRes;
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
