@@ -26,6 +26,7 @@ export default function CopperGiantRadioPage() {
   const [isPlaying, setIsPlaying] = useState(false);
   const [apiReady, setApiReady] = useState(false);
   const [mode, setMode] = useState<'queue' | 'stations'>('queue');
+  const [playerError, setPlayerError] = useState<string | null>(null);
   const playerRef = useRef<any>(null);
   const playlistRef = useRef<RadioTrack[]>([]);
 
@@ -91,20 +92,25 @@ export default function CopperGiantRadioPage() {
         },
         events: {
           onStateChange: (event: any) => {
-            if (event.data === 1) setIsPlaying(true);
+            if (event.data === 1) {
+              setIsPlaying(true);
+              setPlayerError(null);
+            }
             if (event.data === 2) setIsPlaying(false);
             if (event.data === 0) {
               handleNext();
             }
           },
-          onError: () => {
-            handleNext();
+          onError: (event: any) => {
+            setIsPlaying(false);
+            setPlayerError(`YouTube no permitió reproducir esta pista embebida (código ${event?.data ?? 'desconocido'}).`);
           },
         },
       });
     } else if (typeof playerRef.current.loadVideoById === 'function') {
       const loadedId = playerRef.current.getVideoData?.()?.video_id;
       if (loadedId !== currentTrack.id) {
+        setPlayerError(null);
         playerRef.current.loadVideoById(currentTrack.id);
       }
     }
@@ -195,6 +201,9 @@ export default function CopperGiantRadioPage() {
                 <div className="text-xs text-zinc-400">
                   Pedido por: <span className="text-zinc-200">{currentTrack?.requestedBy || 'Copper Giant Radio'}</span>
                 </div>
+                {playerError && (
+                  <div className="text-[11px] text-amber-400 mt-1">{playerError}</div>
+                )}
               </div>
             </div>
 

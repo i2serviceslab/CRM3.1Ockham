@@ -444,8 +444,8 @@ const RADIO_STATIONS = [
   { keys: ['calma', 'estres', 'estrés', 'piano', 'paz', 'suave'], label: '🌊 Modo Calma — Relaxing Piano & Ambient', url: 'https://www.youtube.com/watch?v=3NycM9lYdRI' },
   { keys: ['flow', 'nocturno', 'house', 'electronica', 'electrónica'], label: '🚀 Modo Flow — Chill Deep House Mix', url: 'https://www.youtube.com/watch?v=kLf3drTRhks' },
   { keys: ['positivo', 'feliz', 'alegre', 'mañana', 'buena vibra', 'vibra'], label: '☀️ Modo Buena Vibra — Slow Mornings Jazzy Beats', url: 'https://www.youtube.com/watch?v=d0MeskbA0ec' },
-  { keys: ['afrobeat', 'afrobeats', 'afro', 'afrobeat vibes', 'vibes'], label: '🌴 Modo Afrobeat Vibes — Soulful Afrobeats Mix (2h)', url: 'https://www.youtube.com/watch?v=VNBZFvIaTMU' },
-  { keys: ['latin', 'latino', 'latina', 'latin music', 'reggaeton', 'tropical', 'salsa', 'bachata'], label: '💃 Modo Latin Music — Reggaeton Chill & Tropical Vibes', url: 'https://www.youtube.com/watch?v=wzqqxhGcXR4' },
+  { keys: ['afrobeat', 'afrobeats', 'afro', 'afrobeat vibes', 'vibes'], label: '🌴 Modo Afrobeat Vibes — African Lofi & Afrobeats Chill Mix', url: 'https://www.youtube.com/watch?v=DfilDGIIuKE' },
+  { keys: ['latin', 'latino', 'latina', 'latin music', 'reggaeton', 'tropical', 'salsa', 'bachata'], label: '💃 Modo Latin Music — LoFi Reggaeton & Chill Latin Beats', url: 'https://www.youtube.com/watch?v=bmvedkokyMc' },
 ];
 
 async function searchYouTubeTrack(query: string): Promise<{ title: string; url: string } | null> {
