@@ -660,6 +660,10 @@ export async function handleSlackMessageEvent(event: {
   const role = await resolveCrmRole(userInfo);
   const rawText = String(event.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
 
+  if (event.user && event.user !== 'USLACKBOT') {
+    handleSlackMemberOnboarding(event.user).catch(() => {});
+  }
+
   // 0. DJ Olimpo in #musica-y-vibe: any text message (that is not a pasted URL) is treated as a song/station request
   if (isMusicChannel && rawText && !/https?:\/\/(www\.)?(youtube\.com|youtu\.be|open\.spotify\.com)/i.test(rawText)) {
     await handleSlackDjRequest(rawText, event.channel, userInfo.name);
@@ -2070,4 +2074,66 @@ REGLAS:
     console.error('[Slack Copilot] Error:', err?.message);
     await postSlackMessage({ channel: event.channel, threadTs, text: `⚠️ Error procesando solicitud: ${err?.message}` });
   }
+}
+
+export async function handleSlackMemberOnboarding(userId: string) {
+  const uid = String(userId || '').trim();
+  if (!uid || uid === 'USLACKBOT') return { skipped: true };
+
+  const already = await prisma.systemAuditLog.findFirst({
+    where: { action: 'SLACK_MEMBER_ONBOARDED', metadata: { contains: uid } },
+  });
+  if (already) return { alreadyOnboarded: true };
+
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token) return { error: 'No SLACK_BOT_TOKEN' };
+
+  const infoRes = await fetch(`https://slack.com/api/users.info?user=${encodeURIComponent(uid)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  }).then((r) => r.json()).catch(() => null);
+
+  const user = infoRes?.user;
+  if (!user || user.is_bot || user.deleted || user.is_invited_user) {
+    return { waitingAcceptance: true };
+  }
+
+  const rawName = String(user.profile?.first_name || user.real_name || user.name || 'equipo').trim();
+  const displayName = rawName.toLowerCase().includes('sbarrios') ? 'Sara' : rawName;
+  const isIan = /ian/i.test(rawName) || /ian@coppergiant\.com/i.test(String(user.profile?.email || ''));
+
+  const openRes = await fetch('https://slack.com/api/conversations.open', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ users: uid }),
+  }).then((r) => r.json()).catch(() => null);
+  const dmChannel = openRes?.channel?.id || uid;
+
+  const welcomeDm = isIan
+    ? `⚡ *¡Bienvenido al Slack de Copper Giant, ${displayName}!*\n\nSoy *Zeus* y todo el equipo de agentes del *Olimpo* ya está conectado al CRM, GoHighLevel, Brevo, \`coppergiant.com\` y mercado en vivo.\n\n*Tu espacio especial:*\n• *#zeus-ian-doctrina* (canal privado solo para ti, Carvajal y Zeus): ahí aprendo directamente de ti y de *MIO*, te hago preguntas estratégicas y convierto tus criterios en doctrina obligatoria para todos los agentes.\n• También puedes operar desde *#olimpo-equipo*, *#ir-releases-y-deck*, *#roadshows-y-agenda* y *#seo-radar*.\n\n_Intervención: ⚡ Zeus_`
+    : `✨ *¡Bienvenida a Copper Giant Slack, ${displayName}!* 👋\n\nSoy *Olimpo*, tu copiloto ejecutivo conectado en tiempo real al *CRM*, *GoHighLevel*, *Brevo*, *Google Calendar*, \`coppergiant.com\` y mercado bursátil (*TSXV: CGNT*).\n\nAquí tienes cómo empezar a experimentar desde ya:\n\n• *#olimpo-equipo* (tu centro principal — escribe directo sin mencionar a nadie):\n  - Pedir resúmenes y briefs: _"Dame un brief de [Nombre o Fondo]"_ o _"Resumen del CRM y GHL"_\n  - Gestionar tareas y notas: _"Crea una tarea para mañana..."_ o _"Agrega una nota a [Contacto]..."_\n  - Subir archivos sin texto: sube una *foto de tarjeta de presentación* (la registra sola), una *nota de voz* (la transcribe y arma minuta + tarea), o un *PDF / .md* (lo lee y resume).\n• *#crm-leads* y *#directorio-ir*:\n  - Buscar inversores, detectar duplicados o exportar listas en CSV (*"Exporta contactos en Due Diligence a CSV"*).\n• *#roadshows-y-agenda*:\n  - Organizar reuniones de eventos/roadshows, minutas y seguimiento.\n• *#seo-radar* e *#ir-releases-y-deck*:\n  - Consultar el pulso web de \`coppergiant.com\`, News Releases y Presentación Corporativa.\n• *#musica-y-vibe*:\n  - Pide cualquier canción o sintoniza nuestras *Emisoras 24/7* (*Deep Focus*, *Buena Vibra*, *Afrobeat Vibes*, *Latin Music*) escribiendo directo en el canal.\n\n💡 *Prueba rápida ahora mismo:* escríbeme aquí por DM o en *#olimpo-equipo*: _"Hola Olimpo, ¿qué tareas o reuniones tenemos pendientes hoy?"_\n\n_Intervención: 🪽 Hermes + 🏛️ Metis_`;
+
+  const postedDm = await postSlackMessage({
+    channel: dmChannel,
+    text: welcomeDm,
+    username: isIan ? 'Zeus · Dirección Estratégica' : 'Olimpo · Copiloto Copper Giant',
+    iconEmoji: isIan ? ':zap:' : ':sparkles:',
+  });
+
+  await postSlackMessage({
+    channel: SLACK_CHANNELS.team(),
+    text: `🎉 *¡${displayName} ya se sumó a Copper Giant Slack!* Ya le envié por DM su guía rápida para experimentar con los agentes, CRM, archivos y música.\n_Intervención: 🪽 Hermes_`,
+    username: 'Hermes · Orquestador & Tareas',
+    iconEmoji: ':sparkles:',
+  }).catch(() => {});
+
+  await prisma.systemAuditLog.create({
+    data: {
+      tenantId: COPPER_GIANT_TENANT_ID,
+      action: 'SLACK_MEMBER_ONBOARDED',
+      description: `Bienvenida automática enviada a ${displayName} (${uid})`,
+      metadata: JSON.stringify({ userId: uid, dmOk: postedDm.ok }),
+    },
+  }).catch(() => {});
+
+  return { ok: true, userId: uid, displayName, dmOk: postedDm.ok };
 }

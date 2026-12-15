@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { verifySlackSignature } from '@/lib/slack-client';
-import { handleSlackMessageEvent, handleSlackReaction } from '@/lib/slack-copilot';
+import { handleSlackMemberOnboarding, handleSlackMessageEvent, handleSlackReaction } from '@/lib/slack-copilot';
 
 const processedEvents = new Set<string>();
 
@@ -43,6 +43,16 @@ export async function POST(request: Request) {
           const first = processedEvents.values().next().value;
           if (first) processedEvents.delete(first);
         }
+      }
+
+      if (event.type === 'team_join' || event.type === 'member_joined_channel') {
+        const uid = typeof event.user === 'string' ? event.user : event.user?.id;
+        if (uid) {
+          setImmediate(() => {
+            handleSlackMemberOnboarding(uid).catch((err) => console.error('[Slack Onboarding] Error:', err));
+          });
+        }
+        return NextResponse.json({ ok: true });
       }
 
       if (event.type === 'reaction_added') {
