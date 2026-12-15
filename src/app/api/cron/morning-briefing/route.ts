@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { getSession, requireRole } from '@/lib/auth';
 import { enqueueWhatsAppMessage } from '@/lib/whatsapp-queue';
 import { postSlackMessage, SLACK_CHANNELS, notifySlackArgus } from '@/lib/slack-client';
+import { getActiveZeusDoctrinesBlock, reviewRecentAgentActivity } from '@/lib/zeus-doctrine';
 
 export async function POST(request: Request) {
   try {
@@ -194,6 +195,57 @@ Firma al final: _👁️ Intervención: Argus + Prometheus + Athena_`
         brokenLinksCount: brokenLinks.length,
         posted,
       });
+    }
+
+    if (mode === 'zeus_daily') {
+      const [activity, doctrineBlock] = await Promise.all([
+        reviewRecentAgentActivity(24),
+        getActiveZeusDoctrinesBlock(),
+      ]);
+
+      let zeusText =
+        `⚡ *Veeduría Diaria de Zeus — Control de Agentes & Aprendizaje CEO*\n\n` +
+        `• *Actividad observada (24h):* ${activity.totalEvents} eventos en CRM/Slack.\n` +
+        `• *Resumen reciente:*\n${activity.events.slice(0, 6).map((e) => `  - [${e.action}] ${e.description}`).join('\n') || '  - Sin eventos recientes.'}\n\n` +
+        `*Preguntas para Ian Harris / MIO:*\n` +
+        `• ¿Hay algún criterio, decisión o archivo \`.md\` de MIO de hoy que debamos fijar como doctrina oficial para los demás agentes?\n` +
+        `• ¿Ves alguna respuesta o acción de los agentes que debamos ajustar en tono o prioridad?\n\n` +
+        `_Intervención: ⚡ Zeus_`;
+
+      if (process.env.GEMINI_API_KEY) {
+        try {
+          const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+          const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+          const aiRes = await model.generateContent(
+            `Eres ⚡ Zeus, el doble estratégico del CEO Ian Harris y veedor de todos los agentes de Copper Giant Resources Corp. (TSXV: CGNT).
+En el canal privado #zeus-ian-doctrina (solo Ian Harris, Carvajal y tú), redacta un reporte diario breve de veeduría y aprendizaje proactivo usando formato Slack (UN SOLO asterisco *negrita*, viñetas •, nunca **doble**).
+
+Eventos reales de las últimas 24h (${activity.totalEvents} total):
+${activity.events.slice(0, 15).map((e) => `- [${e.action}] ${e.description}`).join('\n') || 'Sin eventos recientes.'}
+
+Doctrina activa actual:
+${doctrineBlock || 'Aún en construcción inicial.'}
+
+Estructura:
+1. *Veeduría de Agentes (24h)*: qué ejecutaron/respondieron y si todo está alineado.
+2. *Preguntas Proactivas para Ian / MIO*: 2 o 3 preguntas concretas para seguir aprendiendo cómo decide Ian Harris (tono con inversores, prioridades de Mocoa, líneas rojas, etc.) y pedir nuevos \`.md\` o notas de MIO para convertirlos en doctrina oficial.
+Cierra con: _Intervención: ⚡ Zeus_`
+          );
+          const txt = aiRes.response.text()?.trim();
+          if (txt) {
+            zeusText = txt.replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
+          }
+        } catch {}
+      }
+
+      const posted = await postSlackMessage({
+        channel: SLACK_CHANNELS.zeus(),
+        text: zeusText,
+        username: 'Zeus · Dirección Estratégica',
+        iconEmoji: ':zap:',
+      });
+
+      return NextResponse.json({ success: true, mode, eventsReviewed: activity.totalEvents, posted });
     }
 
     if (mode === 'market_brevo') {

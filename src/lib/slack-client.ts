@@ -13,6 +13,7 @@ export const SLACK_CHANNELS = {
   irReleases: () => process.env.SLACK_IR_CHANNEL_ID || 'C0CSWE48VRQ', // #ir-releases-y-deck
   roadshows: () => process.env.SLACK_ROADSHOWS_CHANNEL_ID || 'C0CSQD29BDH', // #roadshows-y-agenda
   directory: () => process.env.SLACK_DIRECTORY_CHANNEL_ID || 'C0CRZ9PBNB1', // #directorio-ir
+  zeus: () => process.env.SLACK_ZEUS_CHANNEL_ID || 'C0CTRDURXBJ',          // #zeus-ian-doctrina (privado)
 };
 
 export function isSlackConfigured(): boolean {

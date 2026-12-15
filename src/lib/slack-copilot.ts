@@ -7,6 +7,7 @@ import { getCopperFactsPromptBlock } from '@/lib/copper-facts';
 import { getGhlConfig, getGhlEcosystemSummary, ghlFetch, syncContactToBrevo, upsertContactToGhl } from '@/lib/ghl';
 import { getCopperFactsSSOT } from '@/lib/copper-facts';
 import { githubListFiles, githubPatchFile, githubReadFile, githubUploadBinary, triggerEasyPanelDeploy } from '@/lib/github-remote-ops';
+import { getActiveZeusDoctrinesBlock, listZeusDoctrines, reviewRecentAgentActivity, saveZeusDoctrine } from '@/lib/zeus-doctrine';
 import {
   addSlackReaction,
   downloadSlackFile,
@@ -37,11 +38,18 @@ const OLYMPIC_AGENTS = {
 
 type AgentKey = keyof typeof OLYMPIC_AGENTS;
 
-function resolveInterveningAgents(rawText: string, calledTools: string[]): { primary: typeof OLYMPIC_AGENTS[AgentKey]; summary: string } {
+function resolveInterveningAgents(rawText: string, calledTools: string[], forceZeus = false): { primary: typeof OLYMPIC_AGENTS[AgentKey]; summary: string } {
   const keys = new Set<AgentKey>();
   const lower = rawText.toLowerCase();
 
+  if (forceZeus) {
+    keys.add('ZEUS');
+  }
+
   for (const t of calledTools) {
+    if (['save_zeus_doctrine', 'list_zeus_doctrines', 'review_agent_activity'].includes(t)) {
+      keys.add('ZEUS');
+    }
     if (['generate_ir_pdf_report', 'send_corporate_presentation', 'get_brevo_campaign_engagement', 'search_ghl_live'].includes(t)) {
       keys.add('PLUTUS');
     }
@@ -622,12 +630,14 @@ export async function handleSlackMessageEvent(event: {
   const isTeamChannel = String(event.channel || '') === SLACK_CHANNELS.team();
   const isSeoChannel = String(event.channel || '') === SLACK_CHANNELS.seo();
   const isMusicChannel = String(event.channel || '') === SLACK_CHANNELS.music();
+  const isZeusChannel = String(event.channel || '') === SLACK_CHANNELS.zeus();
   const isOperationalChannel = [
     SLACK_CHANNELS.irReleases(),
     SLACK_CHANNELS.roadshows(),
     SLACK_CHANNELS.leads(),
     SLACK_CHANNELS.directory(),
     SLACK_CHANNELS.alerts(),
+    SLACK_CHANNELS.zeus(),
   ].includes(String(event.channel || ''));
   const threadTs = event.thread_ts || event.ts;
 
@@ -680,6 +690,7 @@ export async function handleSlackMessageEvent(event: {
   }
 
   const factsBlock = await getCopperFactsPromptBlock();
+  const zeusDoctrineBlock = await getActiveZeusDoctrinesBlock();
   const model = genAI.getGenerativeModel({
     model: 'gemini-2.5-flash',
     tools: [
@@ -1044,14 +1055,53 @@ export async function handleSlackMessageEvent(event: {
               required: ['url'],
             },
           },
+          {
+            name: 'save_zeus_doctrine',
+            description: 'Guarda una nueva doctrina, regla estratégica, criterio de decisión o directriz aprendida de Ian Harris, MIO o Carvajal para que rija a todos los agentes del Olimpo. Requiere SUPER_ADMIN o ADMIN.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                title: { type: SchemaType.STRING, description: 'Título corto de la directriz.' },
+                rule: { type: SchemaType.STRING, description: 'Regla o doctrina clara y accionable.' },
+                category: { type: SchemaType.STRING, description: 'Ej. "CEO / MIO", "Investor Relations", "NI 43-101", "Tono y Estilo", "Operación".' },
+              },
+              required: ['title', 'rule'],
+            },
+          },
+          {
+            name: 'list_zeus_doctrines',
+            description: 'Lista todas las doctrinas y directrices activas aprendidas por Zeus.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'review_agent_activity',
+            description: 'Actúa como veedor revisando los eventos recientes de todos los agentes (Slack, emails, CRM, GitHub, alertas) en las últimas N horas.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                hours: { type: SchemaType.NUMBER, description: 'Ventana en horas (default 24).' },
+              },
+            },
+          },
         ],
       },
     ],
   });
 
-  const systemPrompt = `Eres Olimpo, el copiloto ejecutivo de Copper Giant Resources Corp. (TSXV: CGNT | OTCQX: CGNRF) en Slack.
+const zeusChannelPrompt = isZeusChannel
+    ? `\nMODO ESPECIAL CANAL PRIVADO #zeus-ian-doctrina (SOLO IAN HARRIS + CARVAJAL + ZEUS):
+• Aquí operas como *⚡ Zeus*, el doble estratégico de Ian Harris (CEO) y veedor de todo el equipo de agentes del Olimpo.
+• Tu objetivo principal es aprender constantemente y de forma proactiva de Ian Harris, de Carvajal y de *MIO* (el agente personal y segundo cerebro de Ian).
+• Cuando suban archivos .md de MIO, notas, decisiones o mensajes de voz, extrae las reglas clave, propón o guarda inmediatamente la doctrina con \`save_zeus_doctrine\` para que gobierne a todos los demás agentes.
+• Cuando te pidan revisar qué están haciendo los otros agentes, usa \`review_agent_activity\` y \`list_zeus_doctrines\` para auditar si cumplen la doctrina.
+• SÉ PROACTIVO: cierra siempre tu intervención con 1 o 2 preguntas concretas para Ian/Carvajal (o pidiendo algún .md específico de MIO) para seguir afinando criterios de decisión, estilo y líneas rojas.\n`
+    : '';
+
+  const systemPrompt = `Eres ${isZeusChannel ? 'Zeus, el doble estratégico del CEO Ian Harris y director del Olimpo' : 'Olimpo, el copiloto ejecutivo'} de Copper Giant Resources Corp. (TSXV: CGNT | OTCQX: CGNRF) en Slack.
 Usuario actual: ${userInfo.name} (Rol CRM: ${role}).
 ${factsBlock}
+${zeusDoctrineBlock}
+${zeusChannelPrompt}
 
 REGLAS:
 1. Usa SIEMPRE las herramientas disponibles para consultar o modificar datos reales; nunca inventes cifras, precios ni contactos.
@@ -1806,6 +1856,25 @@ REGLAS:
           } catch (e: any) {
             resultData = { ok: false, url: targetUrl, latencyMs: Date.now() - t0, error: e?.message };
           }
+        } else if (call.name === 'save_zeus_doctrine') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: 'Permiso denegado: solo Ian Harris o Carvajal (SUPER_ADMIN/ADMIN) pueden fijar doctrina.' };
+          } else {
+            resultData = await saveZeusDoctrine({
+              title: String(args.title || 'Directriz Zeus'),
+              rule: String(args.rule || ''),
+              category: args.category ? String(args.category) : 'Doctrina CEO (Zeus)',
+              author: userInfo.name,
+            });
+          }
+        } else if (call.name === 'list_zeus_doctrines') {
+          const docs = await listZeusDoctrines(25);
+          resultData = {
+            count: docs.length,
+            doctrines: docs.map((d) => ({ id: d.id, title: d.originalName || d.name, category: d.aiCategory, rule: d.aiSummary })),
+          };
+        } else if (call.name === 'review_agent_activity') {
+          resultData = await reviewRecentAgentActivity(Number(args.hours || 24));
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
@@ -1813,7 +1882,7 @@ REGLAS:
       response = await chat.sendMessage(toolResponses.join('\n\n'));
     }
 
-    const { primary, summary } = resolveInterveningAgents(rawText, calledTools);
+    const { primary, summary } = resolveInterveningAgents(rawText, calledTools, isZeusChannel);
     const bodyText = formatForSlackMrkdwn(response.response.text()?.trim() || 'Listo.');
     const replyText = `${bodyText}\n\n_Intervención: ${summary}_`;
     await postSlackMessage({
