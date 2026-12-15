@@ -9,6 +9,7 @@ export const SLACK_CHANNELS = {
   leads: () => process.env.SLACK_LEADS_CHANNEL_ID || 'C0CS8RZLF6Z',   // #crm-leads
   music: () => process.env.SLACK_MUSIC_CHANNEL_ID || 'C0CS8R9PYCB',   // #musica-y-vibe
   social: () => process.env.SLACK_SOCIAL_CHANNEL_ID || 'C0CT92RU8AU', // #ia-contenido-social
+  seo: () => process.env.SLACK_SEO_CHANNEL_ID || 'C0CSDAPA8RM',       // #seo-radar
 };
 
 export function isSlackConfigured(): boolean {

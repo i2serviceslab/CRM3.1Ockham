@@ -609,6 +609,7 @@ export async function handleSlackMessageEvent(event: {
   const isMention = event.type === 'app_mention';
   const isDirectMsg = event.type === 'message' && event.channel_type === 'im';
   const isTeamChannel = String(event.channel || '') === SLACK_CHANNELS.team();
+  const isSeoChannel = String(event.channel || '') === SLACK_CHANNELS.seo();
   const isMusicChannel = String(event.channel || '') === SLACK_CHANNELS.music();
   const threadTs = event.thread_ts || event.ts;
 
@@ -624,7 +625,7 @@ export async function handleSlackMessageEvent(event: {
 
   const hasFiles = Array.isArray(event.files) && event.files.length > 0;
   if (!rawText && !hasFiles) return;
-  if (!isMention && !isDirectMsg && !isTeamChannel) return;
+  if (!isMention && !isDirectMsg && !isTeamChannel && !isSeoChannel) return;
 
   // 1. Standalone business-card OCR or standalone voice-note transcription (no custom prompt, or explicit card scan request)
   if (hasFiles) {
@@ -760,6 +761,14 @@ export async function handleSlackMessageEvent(event: {
             name: 'get_web_intelligence_and_brevo',
             description: 'Consulta métricas en vivo de coppergiant.com (SEO radar, intención de inversores, tráfico) y estadísticas de campañas de Brevo.',
             parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'audit_seo_page',
+            description: 'Audita en vivo el SEO on-page de una URL de coppergiant.com (HTTP status, <title>, <meta description>, canonical, JSON-LD, H1 y sitemap).',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: { path: { type: SchemaType.STRING } },
+            },
           },
           {
             name: 'get_calendar_events',
@@ -1266,6 +1275,22 @@ REGLAS:
             })
           );
           resultData = { comparison };
+        } else if (call.name === 'audit_seo_page') {
+          const cleanPath = String(args.path || '/').startsWith('http')
+            ? String(args.path)
+            : `https://coppergiant.com${String(args.path || '/').startsWith('/') ? '' : '/'}${String(args.path || '')}`;
+          try {
+            const res = await fetch(cleanPath, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+            const html = await res.text();
+            const title = (html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').trim();
+            const desc = (html.match(/<meta[^>]*name=["']description["'][^>]*content=["']([^"']*)["']/i)?.[1] || '').trim();
+            const canonical = (html.match(/<link[^>]*rel=["']canonical["'][^>]*href=["']([^"']*)["']/i)?.[1] || '').trim();
+            const jsonLdCount = (html.match(/application\/ld\+json/gi) || []).length;
+            const h1Count = (html.match(/<h1\b/gi) || []).length;
+            resultData = { url: cleanPath, status: res.status, title, description: desc, canonical, jsonLdCount, h1Count };
+          } catch (e: any) {
+            resultData = { url: cleanPath, error: e?.message };
+          }
         } else if (call.name === 'export_contacts_csv') {
           const contacts = await prisma.contact.findMany({
             where: {

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { GoogleGenerativeAI } from '@google/generative-ai';
 import { prisma } from '@/lib/prisma';
 import { getSession, requireRole } from '@/lib/auth';
 import { enqueueWhatsAppMessage } from '@/lib/whatsapp-queue';
@@ -84,6 +85,63 @@ export async function POST(request: Request) {
         });
       }
       return NextResponse.json({ success: true, mode, staleCount: staleContacts.length });
+    }
+
+    if (mode === 'seo_daily') {
+      const [radar, intent, sitemapRes, homeRes, invRes] = await Promise.all([
+        fetch('https://coppergiant.com/api/seo-radar', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch('https://coppergiant.com/api/investor-intent', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+        fetch('https://coppergiant.com/sitemap.xml', { cache: 'no-store' }).then((r) => ({ ok: r.ok, status: r.status })).catch(() => ({ ok: false, status: 0 })),
+        fetch('https://coppergiant.com/', { method: 'HEAD', cache: 'no-store' }).then((r) => r.status).catch(() => 0),
+        fetch('https://coppergiant.com/investors.html', { method: 'HEAD', cache: 'no-store' }).then((r) => r.status).catch(() => 0),
+      ]);
+
+      const results = Array.isArray(radar?.latest?.results) ? radar.latest.results : [];
+      const rankSummary = results
+        .map((r: any) => `${r.q}: #${r.rank ?? 'N/A'} (AI Overview: ${r.hasAiOverview ? 'Sí' : 'No'}, Citado: ${r.aiCited ? 'Sí' : 'No'})`)
+        .join('\n');
+
+      let reportText =
+        `📈 *Informe Diario Proactivo SEO — coppergiant.com*\n` +
+        `• *Salud HTTP:* Home \`${homeRes}\` | Investors \`${invRes}\` | Sitemap \`${sitemapRes.status}\`\n` +
+        `• *Páginas indexadas (Radar):* ${radar?.latest?.indexedCount ?? 'N/A'}\n` +
+        (rankSummary ? `\n*Rankings rastreados:*\n${rankSummary}\n` : '');
+
+      const geminiKey = process.env.GEMINI_API_KEY;
+      if (geminiKey) {
+        try {
+          const genAI = new GoogleGenerativeAI(geminiKey);
+          const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash' });
+          const aiRes = await model.generateContent(
+            `Eres Argus + Prometheus + Athena, equipo SEO proactivo de Copper Giant Resources Corp. (TSXV: CGNT, coppergiant.com).
+Con estos datos reales de hoy:
+- Home HTTP: ${homeRes} | Investors HTTP: ${invRes} | Sitemap HTTP: ${sitemapRes.status}
+- Páginas indexadas (seo-radar): ${radar?.latest?.indexedCount ?? 'N/A'} (último scan: ${radar?.latest?.timestamp ?? 'N/A'})
+- Rankings:
+${rankSummary || 'Sin datos recientes'}
+- Investor Intent segments: ${JSON.stringify(intent?.segments || {})}
+
+Redacta un informe diario breve y accionable para Slack (usa UN SOLO asterisco *negrita*, viñetas •, nunca **doble**) con estas 3 secciones:
+1. *Situación Actual SEO & Indexación*
+2. *Hallazgos Importantes de Hoy*
+3. *3 Ideas Concretas de Mejora Continua*
+Firma al final: _👁️ Intervención: Argus + Prometheus + Athena_`
+          );
+          const txt = aiRes.response.text()?.trim();
+          if (txt) {
+            reportText = txt.replace(/\*\*(.+?)\*\*/g, '*$1*').replace(/^#{1,6}\s+(.+)$/gm, '*$1*');
+          }
+        } catch {}
+      }
+
+      const posted = await postSlackMessage({
+        channel: SLACK_CHANNELS.seo(),
+        text: reportText,
+        username: 'Argus · Vigilante SEO',
+        iconEmoji: ':eye:',
+      });
+
+      return NextResponse.json({ success: true, mode, posted });
     }
 
     if (mode === 'market_brevo') {
