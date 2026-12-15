@@ -538,6 +538,64 @@ async function handleSlackDjRequest(rawText: string, channel: string, requester:
   }
 }
 
+async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
+  textBlocks: string[];
+  multimodalParts: Array<{ inlineData: { mimeType: string; data: string } }>;
+}> {
+  const textBlocks: string[] = [];
+  const multimodalParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
+
+  for (const file of files) {
+    const mime = String(file.mimetype || '').toLowerCase();
+    const name = String(file.name || file.title || 'archivo');
+    const lowerName = name.toLowerCase();
+    const downloadUrl = file.url_private_download || file.url_private;
+    if (!downloadUrl) continue;
+
+    const buf = await downloadSlackFile(downloadUrl);
+    if (!buf) continue;
+
+    const isTextLike =
+      mime.startsWith('text/') ||
+      mime === 'application/json' ||
+      /\.(md|markdown|txt|csv|json|xml|yaml|yml|log|ts|js|py|html)$/i.test(lowerName);
+
+    if (isTextLike) {
+      const content = buf.toString('utf8').slice(0, 60000);
+      textBlocks.push(`=== ARCHIVO ADJUNTO: ${name} (${mime || 'text/plain'}) ===\n${content}`);
+      continue;
+    }
+
+    const isSupportedBinary =
+      mime === 'application/pdf' ||
+      lowerName.endsWith('.pdf') ||
+      mime.startsWith('image/') ||
+      mime.startsWith('audio/') ||
+      mime.startsWith('video/') ||
+      /\.(png|jpg|jpeg|webp|gif|mp3|ogg|m4a|wav|webm|mp4|mov)$/i.test(lowerName);
+
+    if (isSupportedBinary && buf.length <= 18 * 1024 * 1024) {
+      let resolvedMime = mime;
+      if (!resolvedMime) {
+        if (lowerName.endsWith('.pdf')) resolvedMime = 'application/pdf';
+        else if (lowerName.endsWith('.mp4')) resolvedMime = 'video/mp4';
+        else if (lowerName.endsWith('.mov')) resolvedMime = 'video/quicktime';
+        else if (lowerName.endsWith('.mp3')) resolvedMime = 'audio/mpeg';
+        else if (lowerName.endsWith('.m4a')) resolvedMime = 'audio/mp4';
+        else if (lowerName.endsWith('.ogg')) resolvedMime = 'audio/ogg';
+        else if (lowerName.endsWith('.png')) resolvedMime = 'image/png';
+        else resolvedMime = 'image/jpeg';
+      }
+      multimodalParts.push({
+        inlineData: { mimeType: resolvedMime, data: buf.toString('base64') },
+      });
+      textBlocks.push(`[Archivo multimedia adjunto: ${name} (${resolvedMime})]`);
+    }
+  }
+
+  return { textBlocks, multimodalParts };
+}
+
 export async function handleSlackMessageEvent(event: {
   channel: string;
   channel_type?: string;
@@ -564,14 +622,32 @@ export async function handleSlackMessageEvent(event: {
     return;
   }
 
-  // 1. Handle attached business cards or audio voice notes
-  if (Array.isArray(event.files) && event.files.length > 0 && (isMention || isDirectMsg || isTeamChannel)) {
-    const handled = await handleSlackFiles(event.files, event.channel, threadTs, userInfo.name, rawText);
-    if (handled && !rawText) return;
+  const hasFiles = Array.isArray(event.files) && event.files.length > 0;
+  if (!rawText && !hasFiles) return;
+  if (!isMention && !isDirectMsg && !isTeamChannel) return;
+
+  // 1. Standalone business-card OCR or standalone voice-note transcription (no custom prompt, or explicit card scan request)
+  if (hasFiles) {
+    const wantsCardScan = /\b(tarjeta|card|escanea|escanear|ocr)\b/i.test(rawText);
+    const allImagesOrAudio = event.files!.every((f) => {
+      const m = String(f.mimetype || '').toLowerCase();
+      const n = String(f.name || '').toLowerCase();
+      return m.startsWith('image/') || m.startsWith('audio/') || /\.(jpg|jpeg|png|webp|ogg|mp3|m4a|wav|webm)$/i.test(n);
+    });
+    if (allImagesOrAudio && (!rawText || wantsCardScan)) {
+      const handled = await handleSlackFiles(event.files!, event.channel, threadTs, userInfo.name, rawText);
+      if (handled) return;
+    }
   }
 
-  if (!rawText) return;
-  if (!isMention && !isDirectMsg && !isTeamChannel) return;
+  const { textBlocks, multimodalParts } = hasFiles
+    ? await extractSlackAttachmentsForGemini(event.files!)
+    : { textBlocks: [], multimodalParts: [] };
+
+  const effectivePrompt = [
+    rawText || 'Analiza los archivos adjuntos y entrega un resumen ejecutivo con los puntos clave.',
+    ...textBlocks,
+  ].join('\n\n');
 
   await auditSlackAction('SLACK_QUERY', `[${userInfo.name} (${role})] ${rawText.slice(0, 200)}`, {
     channel: event.channel,
@@ -840,7 +916,11 @@ REGLAS:
     }
 
     const chat = model.startChat({ history: chatHistory });
-    let response = await chat.sendMessage(rawText);
+    const messageInput: any =
+      multimodalParts.length > 0
+        ? [{ text: effectivePrompt }, ...multimodalParts]
+        : effectivePrompt;
+    let response = await chat.sendMessage(messageInput);
     const calledTools: string[] = [];
 
     for (let i = 0; i < 4; i++) {
