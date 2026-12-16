@@ -1365,7 +1365,7 @@ REGLAS:
 5. Si piden enviar la presentación corporativa, usa \`send_corporate_presentation\`. Si piden exportar contactos en CSV, usa \`export_contacts_csv\`.
 6. Si piden recordar algo por DM, usa \`schedule_dm_reminder\`. Si piden quién abrió/hizo clic en Brevo, usa \`get_brevo_campaign_engagement\`.
 7. Si piden traducir textos EN <-> ES, aplica terminología técnica minera oficial NI 43-101 (porphyry, CuEq, indicated/inferred resources, drill hole).
-8. EJECUCIÓN REMOTA DE CÓDIGO Y DESPLIEGUE: Cuando un usuario con rol SUPER_ADMIN o ADMIN pida aplicar mejoras SEO, ON-page, GEO, llms.txt, schema JSON-LD, velocidad o corregir bugs en coppergiant.com (repoKey="web") o en el CRM (repoKey="crm"), SÍ puedes ejecutarlo directamente: primero lista/lee el archivo real con \`github_list_files\` y \`github_read_file\`, luego aplica el cambio con \`github_patch_file\` y dispara el despliegue con \`trigger_easypanel_deploy\`. NUNCA respondas que solo tienes herramientas de lectura ni inventes archivos que no hayas leído antes.
+8. EJECUCIÓN REMOTA DE CÓDIGO Y DESPLIEGUE: Cuando un usuario con rol SUPER_ADMIN o ADMIN pida aplicar mejoras SEO, ON-page, GEO, llms.txt, schema JSON-LD, velocidad o corregir bugs en coppergiant.com (repoKey="web") o en el CRM (repoKey="crm"), SÍ puedes ejecutarlo directamente: primero lista/lee el archivo real con \`github_list_files\` y \`github_read_file\`, luego aplica el cambio con \`github_patch_file\` y dispara el despliegue con \`trigger_easypanel_deploy\`. NUNCA respondas que solo tienes herramientas de lectura ni inventes archivos que no hayas leído antes. IMPORTANTE DE RUTAS WEB: en \`Repowebcopper\`, la carpeta \`proposal/\` es la raíz pública de \`coppergiant.com\` (\`proposal/index.html\` -> \`/\`, \`proposal/investors.html\` -> \`/investors.html\`, \`proposal/news.html\` -> \`/news.html\`); NUNCA audites \`/proposal/\` porque dará 404.
 9. CANALES OPERATIVOS DEDICADOS:
    • En #ir-releases-y-deck: si suben un PDF de News Release o Corporate Presentation, léelo, propón o aplica actualizaciones en \`Repowebcopper\` (\`news.html\`, \`investors.html\`, \`llms.txt\`, \`server.js\` / SSOT, o sube el PDF con \`github_upload_slack_file\`) y despliega la web con \`trigger_easypanel_deploy(target="web")\`.
    • En #crm-leads / #directorio-ir: ejecuta fusión de duplicados (\`merge_duplicate_contacts\`), cambios de etapa en lote CRM+GHL (\`batch_update_contacts_stage\`), notas, tareas y exportaciones CSV.
@@ -2547,7 +2547,12 @@ REGLAS:
     }
 
     const { primary, summary } = resolveInterveningAgents(rawText, calledTools, isZeusChannel);
-    const bodyText = formatForSlackMrkdwn(response.response.text()?.trim() || 'Listo.');
+    let rawReplyText = response.response.text()?.trim() || '';
+    if (!rawReplyText && calledTools.length > 0) {
+      const summaryRes = await sendWithAiFallback('Resume brevemente en español y formato Slack el resultado exacto de las herramientas que acabas de ejecutar.').catch(() => null);
+      rawReplyText = summaryRes?.response?.text()?.trim() || '';
+    }
+    const bodyText = formatForSlackMrkdwn(rawReplyText || 'Listo.');
     const replyText = `${bodyText}\n\n_Intervención: ${summary}_`;
     await postSlackMessage({
       channel: event.channel,
