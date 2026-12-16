@@ -2,6 +2,81 @@ import { prisma } from '@/lib/prisma';
 import { COPPER_GIANT_TENANT_ID } from '@/lib/auth';
 import { uploadSlackFile } from '@/lib/slack-client';
 
+export const COPPER_GIANT_BRAND_KIT = {
+  company: 'Copper Giant Resources Corp. (TSXV: CGNT | OTCQX: CGNRF)',
+  palette: {
+    primaryCrimson: '#FF002C',
+    obsidianDark: '#070708',
+    carbonSurface: '#111114',
+    pureWhite: '#FFFFFF',
+    steelGray: '#A1A1AA',
+    copperBronzeAccent: '#B87333',
+  },
+  typography: {
+    display: 'Plus Jakarta Sans (Bold/Black, clean institutional)',
+    mono: 'JetBrains Mono (tabular numbers, tickers, technical data)',
+  },
+  logos: {
+    primarySvg: 'https://coppergiant.com/assets/LOGO.svg',
+    secondarySvg: 'https://coppergiant.com/assets/LOGO2.svg',
+    iconPng: 'https://coppergiant.com/assets/apple-icon.png',
+  },
+  referencePhotos: [
+    'https://coppergiant.com/assets/coreshack-inspect.jpg',
+    'https://coppergiant.com/assets/copper-giant-way.jpg',
+    'https://coppergiant.com/assets/addressing-shortage.jpg',
+    'https://coppergiant.com/assets/about-team.jpg',
+  ],
+  styleDirective:
+    'Visual Style: Copper Giant Resources Corp. institutional mining & investor relations aesthetic. Palette: deep obsidian dark (#070708 / #111114), crisp white (#FFFFFF), and signature crimson red (#FF002C) accent with subtle brushed copper/bronze metallic highlights. Typography feel: modern clean sans-serif (Plus Jakarta Sans) and technical mono accents. High-contrast editorial photography or ultra-clean architectural 3D realism. Never cartoonish, never neon-cheesy.',
+  examples: [
+    'Banner IR LinkedIn: "Banner horizontal institucional oscuro (#070708) con textura sutil de pórfido de cobre y montañas andinas del Putumayo, acento rojo #FF002C, estilo minimalista ejecutivo"',
+    'Lámina técnica Mocoa: "Visualización editorial limpia de testigos de perforación mineralizados (bornita y calcopirita) sobre mesa oscura de laboratorio geológico con iluminación dramática"',
+    'Clip Veo 16:9: "Cinematic slow drone push-in over misty Andean cloud forest mountains in Putumayo Colombia at sunrise, institutional documentary realism, subtle warm copper sunlight"',
+  ],
+};
+
+export async function getBrandKitCustomRules(): Promise<string[]> {
+  try {
+    const folder = await prisma.mediaFolder.findFirst({ where: { name: 'Apollo Brand Kit' } });
+    if (!folder) return [];
+    const items = await prisma.mediaFile.findMany({
+      where: { folderId: folder.id },
+      orderBy: { createdAt: 'desc' },
+      take: 10,
+      select: { originalName: true, aiSummary: true },
+    });
+    return items.filter((i) => i.aiSummary).map((i) => `${i.originalName}: ${i.aiSummary}`);
+  } catch {
+    return [];
+  }
+}
+
+export async function saveBrandKitRule(title: string, rule: string) {
+  let folder = await prisma.mediaFolder.findFirst({ where: { name: 'Apollo Brand Kit' } });
+  if (!folder) {
+    folder = await prisma.mediaFolder.create({
+      data: { name: 'Apollo Brand Kit', color: '#FF002C', isSystem: true, tenantId: COPPER_GIANT_TENANT_ID },
+    });
+  }
+  const cleanTitle = String(title || 'Regla de Marca').trim().slice(0, 80);
+  const cleanRule = String(rule || '').trim().slice(0, 1000);
+  const created = await prisma.mediaFile.create({
+    data: {
+      tenantId: COPPER_GIANT_TENANT_ID,
+      folderId: folder.id,
+      name: `BrandRule_${Date.now()}.md`,
+      originalName: cleanTitle,
+      url: '',
+      mimeType: 'text/markdown',
+      size: Buffer.byteLength(cleanRule, 'utf8'),
+      aiCategory: 'Brand Kit',
+      aiSummary: cleanRule,
+    },
+  });
+  return { ok: true, id: created.id, title: cleanTitle, rule: cleanRule };
+}
+
 async function saveApolloMediaRecord(filename: string, mimeType: string, size: number, summary: string) {
   try {
     let folder = await prisma.mediaFolder.findFirst({ where: { name: 'Apollo Estudio Visual' } });
@@ -31,6 +106,8 @@ export async function generateOrEditImageNanoBanana(params: {
   prompt: string;
   inputImageBuffer?: Buffer;
   inputMimeType?: string;
+  applyBrandStyle?: boolean;
+  includeLogo?: boolean;
   channel: string;
   threadTs?: string;
   requester: string;
@@ -38,8 +115,14 @@ export async function generateOrEditImageNanoBanana(params: {
   const apiKey = (process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY no configurada.' };
 
+  const customRules = params.applyBrandStyle !== false ? await getBrandKitCustomRules() : [];
+  const brandPrefix =
+    params.applyBrandStyle !== false
+      ? `${COPPER_GIANT_BRAND_KIT.styleDirective}${customRules.length ? `\nExtra brand rules: ${customRules.join(' | ')}` : ''}\n\nRequest: `
+      : '';
+
   const models = ['gemini-nano-banana-3', 'gemini-3-pro-image', 'gemini-2.5-flash-image'];
-  const parts: any[] = [{ text: params.prompt }];
+  const parts: any[] = [{ text: `${brandPrefix}${params.prompt}` }];
   if (params.inputImageBuffer) {
     parts.push({
       inlineData: {
@@ -47,6 +130,14 @@ export async function generateOrEditImageNanoBanana(params: {
         data: params.inputImageBuffer.toString('base64'),
       },
     });
+  } else if (params.includeLogo) {
+    try {
+      const logoRes = await fetch(COPPER_GIANT_BRAND_KIT.logos.iconPng);
+      if (logoRes.ok) {
+        const logoBuf = Buffer.from(await logoRes.arrayBuffer());
+        parts.push({ inlineData: { mimeType: 'image/png', data: logoBuf.toString('base64') } });
+      }
+    } catch {}
   }
 
   let lastError = '';
@@ -116,12 +207,19 @@ export async function generateVideoWithVeo(params: {
   inputImageBuffer?: Buffer;
   inputMimeType?: string;
   aspectRatio?: string;
+  applyBrandStyle?: boolean;
   channel: string;
   threadTs?: string;
   requester: string;
 }) {
   const apiKey = (process.env.VEO_API_KEY || process.env.GEMINI_API_KEY || '').trim();
   if (!apiKey) return { ok: false, error: 'Ni VEO_API_KEY ni GEMINI_API_KEY están configuradas.' };
+
+  const customRules = params.applyBrandStyle !== false ? await getBrandKitCustomRules() : [];
+  const styledPrompt =
+    params.applyBrandStyle !== false
+      ? `${COPPER_GIANT_BRAND_KIT.styleDirective}${customRules.length ? ` ${customRules.join(' | ')}` : ''} Scene: ${params.prompt}`
+      : params.prompt;
 
   const veoModels = ['veo-3.0-generate-preview', 'veo-2.0-generate-001'];
   let operationName = '';
@@ -130,7 +228,7 @@ export async function generateVideoWithVeo(params: {
 
   for (const model of veoModels) {
     try {
-      const instance: any = { prompt: params.prompt };
+      const instance: any = { prompt: styledPrompt };
       if (params.inputImageBuffer) {
         instance.image = {
           bytesBase64Encoded: params.inputImageBuffer.toString('base64'),

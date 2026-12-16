@@ -42,7 +42,13 @@ import {
   syncBrevoBouncesToCrm,
   undoLastCrmBatchAction,
 } from '@/lib/slack-skills';
-import { generateOrEditImageNanoBanana, generateVideoWithVeo } from '@/lib/apollo-studio';
+import {
+  COPPER_GIANT_BRAND_KIT,
+  generateOrEditImageNanoBanana,
+  generateVideoWithVeo,
+  getBrandKitCustomRules,
+  saveBrandKitRule,
+} from '@/lib/apollo-studio';
 
 const OLYMPIC_AGENTS = {
   ZEUS: { name: 'Zeus · Dirección Estratégica', iconEmoji: ':zap:', tag: '⚡ Zeus' },
@@ -74,7 +80,7 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
   }
 
   for (const t of calledTools) {
-    if (['generate_or_edit_image', 'generate_video_veo'].includes(t)) {
+    if (['generate_or_edit_image', 'generate_video_veo', 'get_brand_kit', 'save_brand_kit_rule'].includes(t)) {
       keys.add('APOLLO');
     }
     if (['save_zeus_doctrine', 'archive_zeus_doctrine', 'list_zeus_doctrines', 'review_agent_activity', 'audit_ecosystem_consistency', 'get_agent_alignment_score', 'request_zeus_approval', 'generate_ceo_qa_simulator', 'draft_as_ian_double'].includes(t)) {
@@ -1348,27 +1354,52 @@ export async function handleSlackMessageEvent(event: {
           },
           {
             name: 'generate_or_edit_image',
-            description: 'Genera una imagen nueva o edita una imagen adjunta en el mensaje/hilo usando Nano Banana 3 (gemini-nano-banana-3) y la sube directo a Slack.',
+            description: 'Genera una imagen nueva o edita una imagen adjunta en el mensaje/hilo usando Nano Banana 3 (gemini-nano-banana-3) aplicando el Brand Kit oficial de Copper Giant (#FF002C, #070708) y la sube directo a Slack.',
             parameters: {
               type: SchemaType.OBJECT,
               properties: {
                 prompt: { type: SchemaType.STRING, description: 'Descripción detallada en inglés o español de la imagen a generar o de la edición a aplicar.' },
                 useAttachedImage: { type: SchemaType.BOOLEAN, description: 'True si debe editar la imagen adjunta en el mensaje o hilo.' },
+                applyBrandStyle: { type: SchemaType.BOOLEAN, description: 'Aplicar paleta y manual de estilo de Copper Giant (default true).' },
+                includeLogo: { type: SchemaType.BOOLEAN, description: 'Incluir el logo oficial PNG de Copper Giant como referencia visual.' },
               },
               required: ['prompt'],
             },
           },
           {
             name: 'generate_video_veo',
-            description: 'Genera un clip de video (o anima una imagen adjunta) usando Veo y lo sube directo a Slack.',
+            description: 'Genera un clip de video (o anima una imagen adjunta) usando Veo con el estilo visual del Brand Kit de Copper Giant y lo sube directo a Slack.',
             parameters: {
               type: SchemaType.OBJECT,
               properties: {
                 prompt: { type: SchemaType.STRING, description: 'Descripción de la escena/movimiento del video.' },
                 aspectRatio: { type: SchemaType.STRING, description: '"16:9" o "9:16" (default "16:9").' },
                 useAttachedImage: { type: SchemaType.BOOLEAN },
+                applyBrandStyle: { type: SchemaType.BOOLEAN },
               },
               required: ['prompt'],
+            },
+          },
+          {
+            name: 'get_brand_kit',
+            description: 'Entrega el Set de Marca y Manual de Estilo de Copper Giant (colores hex, tipografías, enlaces a logos SVG/PNG, fotos de referencia y ejemplos de prompts). Opcionalmente sube el logo PNG oficial al hilo.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                uploadLogoExample: { type: SchemaType.BOOLEAN },
+              },
+            },
+          },
+          {
+            name: 'save_brand_kit_rule',
+            description: 'Guarda una nueva regla visual, color o directriz del manual de estilo en "Apollo Brand Kit" del CRM.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                title: { type: SchemaType.STRING },
+                rule: { type: SchemaType.STRING },
+              },
+              required: ['title', 'rule'],
             },
           },
         ],
@@ -2590,6 +2621,8 @@ REGLAS:
             prompt: String(args.prompt || ''),
             inputImageBuffer: inputBuf,
             inputMimeType: inputMime,
+            applyBrandStyle: args.applyBrandStyle !== false,
+            includeLogo: Boolean(args.includeLogo),
             channel: event.channel,
             threadTs,
             requester: userInfo.name,
@@ -2610,10 +2643,32 @@ REGLAS:
             inputImageBuffer: inputBuf,
             inputMimeType: inputMime,
             aspectRatio: args.aspectRatio ? String(args.aspectRatio) : '16:9',
+            applyBrandStyle: args.applyBrandStyle !== false,
             channel: event.channel,
             threadTs,
             requester: userInfo.name,
           });
+        } else if (call.name === 'get_brand_kit') {
+          const customRules = await getBrandKitCustomRules();
+          if (args.uploadLogoExample) {
+            try {
+              const lr = await fetch(COPPER_GIANT_BRAND_KIT.logos.iconPng);
+              if (lr.ok) {
+                const lbuf = Buffer.from(await lr.arrayBuffer());
+                await uploadSlackFile({
+                  channel: event.channel,
+                  threadTs,
+                  filename: 'CopperGiant_Brand_Icon.png',
+                  contentBuffer: lbuf,
+                  title: 'Copper Giant Brand Icon',
+                  initialComment: '🎨 Emblema oficial de Copper Giant (Brand Kit).',
+                });
+              }
+            } catch {}
+          }
+          resultData = { ...COPPER_GIANT_BRAND_KIT, customRules };
+        } else if (call.name === 'save_brand_kit_rule') {
+          resultData = await saveBrandKitRule(String(args.title || 'Regla de Marca'), String(args.rule || ''));
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
