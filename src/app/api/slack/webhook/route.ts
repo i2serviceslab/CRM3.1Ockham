@@ -34,6 +34,9 @@ export async function POST(request: Request) {
       if (event.bot_id || event.subtype === 'bot_message') {
         return NextResponse.json({ ok: true });
       }
+      if (event.type === 'message' && event.subtype && event.subtype !== 'file_share') {
+        return NextResponse.json({ ok: true });
+      }
       if (eventId && processedEvents.has(eventId)) {
         return NextResponse.json({ ok: true });
       }
