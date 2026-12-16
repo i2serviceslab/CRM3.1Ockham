@@ -28,9 +28,20 @@ import {
   getSlackUserInfo,
   notifySlackLeads,
   postSlackMessage,
+  removeSlackReaction,
   SLACK_CHANNELS,
   uploadSlackFile,
 } from '@/lib/slack-client';
+import {
+  batchSendEmailWithSafety,
+  checkMarketVolumeAnomalies,
+  crossCheckContactEcosystem,
+  enrichCompanyProfile,
+  getAgentUsageStats,
+  searchExternalMentions,
+  syncBrevoBouncesToCrm,
+  undoLastCrmBatchAction,
+} from '@/lib/slack-skills';
 
 const OLYMPIC_AGENTS = {
   ZEUS: { name: 'Zeus · Dirección Estratégica', iconEmoji: ':zap:', tag: '⚡ Zeus' },
@@ -92,11 +103,21 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
     if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'create_or_update_roadshow', 'schedule_dm_reminder'].includes(t)) {
       keys.add('CHRONOS');
     }
-    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement', 'import_leads_from_slack_file', 'list_contacts_by_platform'].includes(t)) {
+    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement', 'import_leads_from_slack_file', 'list_contacts_by_platform', 'batch_send_email', 'cross_check_contact_ecosystem'].includes(t)) {
       keys.add('PLUTUS');
     }
-    if (['import_leads_from_slack_file', 'list_contacts_by_platform'].includes(t)) {
+    if (['import_leads_from_slack_file', 'list_contacts_by_platform', 'undo_last_crm_batch', 'cross_check_contact_ecosystem'].includes(t)) {
       keys.add('HERMES');
+    }
+    if (['sync_brevo_bounces'].includes(t)) {
+      keys.add('THEMIS');
+      keys.add('PLUTUS');
+    }
+    if (['check_market_volume_anomalies', 'search_external_mentions'].includes(t)) {
+      keys.add('ARGUS');
+    }
+    if (['get_agent_usage_stats'].includes(t)) {
+      keys.add('METIS');
     }
     if (['generate_meeting_minutes', 'get_crm_and_ghl_summary'].includes(t)) {
       keys.add('METIS');
@@ -130,7 +151,12 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
 }
 
 function formatForSlackMrkdwn(text: string): string {
-  return text
+  // #3 Filter accidental internal tool names before posting to Slack
+  const cleaned = text.replace(
+    /`?\b(search_contacts|create_or_update_contact|get_crm_and_ghl_summary|find_duplicates|create_task|create_social_draft|generate_ir_pdf_report|list_roadshows|get_live_market_report|send_corporate_presentation|get_web_intelligence_and_brevo|audit_seo_page|get_calendar_events|create_calendar_event|search_ghl_live|get_system_health|list_tasks|complete_task|add_contact_note|get_ceoca_and_mining_news|compare_mining_peers|export_contacts_csv|generate_meeting_minutes|schedule_dm_reminder|get_brevo_campaign_engagement|github_list_files|github_read_file|github_patch_file|trigger_easypanel_deploy|run_seo_radar_now|github_upload_slack_file|merge_duplicate_contacts|batch_update_contacts_stage|create_or_update_roadshow|send_followup_email|inspect_live_url|save_zeus_doctrine|archive_zeus_doctrine|list_zeus_doctrines|review_agent_activity|audit_ecosystem_consistency|get_agent_alignment_score|request_zeus_approval|generate_ceo_qa_simulator|get_filtered_peer_radar|draft_as_ian_double|import_leads_from_slack_file|list_contacts_by_platform|cross_check_contact_ecosystem|sync_brevo_bounces|batch_send_email|undo_last_crm_batch|check_market_volume_anomalies|search_external_mentions|get_agent_usage_stats)\b`?/g,
+    'el sistema'
+  );
+  return cleaned
     .replace(/\*\*(.+?)\*\*/g, '*$1*')
     .replace(/^#{1,6}\s+(.+)$/gm, '*$1*')
     .replace(/^\*\s+/gm, '• ');
@@ -174,7 +200,7 @@ export async function handleSlackReaction(event: {
   item?: { type?: string; channel?: string; ts?: string };
 }) {
   const reaction = String(event.reaction || '');
-  if (!['pushpin', 'brain', 'rocket'].includes(reaction)) return;
+  if (!['pushpin', 'brain', 'rocket', 'white_check_mark', '+1'].includes(reaction)) return;
   if (event.item?.type !== 'message' || !event.item.channel || !event.item.ts) return;
 
   const [msg, userInfo] = await Promise.all([
@@ -182,6 +208,21 @@ export async function handleSlackReaction(event: {
     getSlackUserInfo(event.user),
   ]);
   if (!msg?.text) return;
+
+  // #8 Emoji approval (✅ / 👍) on a bot proposal/draft triggers execution in that thread
+  if (reaction === 'white_check_mark' || reaction === '+1') {
+    const looksLikeBotProposal = msg.text.includes('Intervención:') || /Para:|Asunto:|Propuesta|¿Confirmo|aprueb/i.test(msg.text);
+    if (!looksLikeBotProposal) return;
+    await handleSlackMessageEvent({
+      channel: event.item.channel,
+      user: event.user,
+      text: 'Aprobado por reacción ✅: ejecuta la acción, envío o parche propuesto en tu mensaje anterior.',
+      ts: `${event.item.ts}_approved_${Date.now()}`,
+      thread_ts: event.item.ts,
+      type: 'message',
+    });
+    return;
+  }
 
   // Idea 8: Approve & schedule social copy in #ia-contenido-social with 🚀
   if (reaction === 'rocket') {
@@ -1248,6 +1289,55 @@ export async function handleSlackMessageEvent(event: {
               },
             },
           },
+          {
+            name: 'cross_check_contact_ecosystem',
+            description: 'Radiografía cruzada de un contacto/email en paralelo entre CRM interno, GoHighLevel y Brevo.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: { query: { type: SchemaType.STRING, description: 'Email, nombre o empresa.' } },
+              required: ['query'],
+            },
+          },
+          {
+            name: 'sync_brevo_bounces',
+            description: 'Revisa contactos rebotados o en lista negra (blacklisted) en Brevo y los etiqueta en el CRM y GoHighLevel.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'batch_send_email',
+            description: 'Envía correo masivo personalizado en lote vía Brevo a una lista de emails o etapa del CRM. Si supera 10 destinatarios, exige confirmed=true.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                emails: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+                stageFilter: { type: SchemaType.STRING },
+                subject: { type: SchemaType.STRING },
+                bodyHtml: { type: SchemaType.STRING },
+                confirmed: { type: SchemaType.BOOLEAN },
+              },
+              required: ['subject', 'bodyHtml'],
+            },
+          },
+          {
+            name: 'undo_last_crm_batch',
+            description: 'Deshace el último cambio de etapa en lote realizado en el CRM desde Slack. Requiere SUPER_ADMIN o ADMIN.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'check_market_volume_anomalies',
+            description: 'Detecta si el volumen intradía de CGNT.V o CGNRF supera 2x su promedio reciente.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'search_external_mentions',
+            description: 'Busca menciones recientes de Copper Giant o Mocoa en noticias externas.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'get_agent_usage_stats',
+            description: 'Devuelve estadísticas de uso de los agentes y herramientas en los últimos 7 días.',
+            parameters: { type: SchemaType.OBJECT, properties: { days: { type: SchemaType.NUMBER } } },
+          },
         ],
       },
     ],
@@ -1283,16 +1373,43 @@ REGLAS:
    • En #crm-leads / #directorio-ir: ejecuta fusión de duplicados (\`merge_duplicate_contacts\`), cambios de etapa en lote CRM+GHL (\`batch_update_contacts_stage\`), notas, tareas y exportaciones CSV.
    • En #alertas-argus: diagnostica URLs en vivo (\`inspect_live_url\`), revisa código en GitHub y reinicia/redespliega servicios (\`trigger_easypanel_deploy\`) cuando se autorice.
    • En #roadshows-y-agenda: gestiona eventos y reuniones (\`create_or_update_roadshow\`), minutas (\`generate_meeting_minutes\`) y envía follow-ups con el Deck vía Brevo (\`send_followup_email\`).
-10. IMPORTANTE DE FORMATO Y ESTILO EJECUTIVO:
-   • Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.
-   • NUNCA menciones nombres técnicos internos de herramientas (como \`create_or_update_contact\`, \`import_leads_from_slack_file\`, \`audit_seo_page\`, etc.) en tu respuesta al usuario; habla en lenguaje natural de negocio.
-   • CERO BLOQUEOS NI EXCUSAS: si el usuario adjuntó un archivo (Excel/CSV/PDF/MD/audio) en el mensaje o en el hilo, úsalo de inmediato sin volver a pedir los datos.
-   • ECOSISTEMA UNIFICADO: toda operación sobre leads/contactos impacta al ecosistema completo (nuestro CRM interno + GoHighLevel + Brevo).`;
+10. IMPORTANTE DE FORMATO, CONTEXTO Y ESTILO EJECUTIVO:
+   • Formato Slack: negritas con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), viñetas con •.
+   • NUNCA menciones nombres técnicos internos de herramientas en tu respuesta al usuario; habla en lenguaje natural.
+   • CERO BLOQUEOS NI EXCUSAS: si hay archivo adjunto en el mensaje o hilo, úsalo de inmediato sin volver a pedir los datos.
+   • IDIOMA AUTOMÁTICO (#7): responde en el mismo idioma del mensaje actual (inglés si escriben en inglés, español si escriben en español).
+   • FICHA Y TABLAS (#4, #21): usa orden estandarizado para contactos (Nombre · Empresa · Email · Teléfono · Etapa · Origen · Última nota) y tablas/listas compactas para mercado (\`CGNT\` vs Pares).
+   • HILO ACTIVO (#6): si el usuario sigue hablando en el hilo (*"mándale el deck"*, *"agrégale nota"*), asume el contacto/empresa principal tratado en el hilo.
+   • VISTA PREVIA Y CIERRE (#5, #16): para correos importantes o en lote sin confirmación previa, muestra primero vista previa (\`Para / CC / Asunto / Cuerpo / Adjuntos\`) pidiendo confirmación o reacción ✅; cierra cada respuesta operativa con 1 siguiente paso accionable.
+   • GUÍA CONTEXTUAL Y ERRORES (#28, #29): si preguntan *"¿qué puedo hacer aquí?"*, lista solo los 4-5 comandos útiles de este canal. Si falla una API externa, explica la causa en español simple y cómo reintentar.
+   • ECOSISTEMA UNIFICADO: toda operación sobre leads impacta CRM interno + GoHighLevel + Brevo.`;
 
+  let processingReactionAdded = false;
   try {
-    const threadMessages = event.thread_ts
-      ? (await fetchSlackThreadHistory(event.channel, event.thread_ts, 12)).filter((m) => m.ts !== event.ts && m.text)
+    if (event.ts && !String(event.ts).includes('_approved_')) {
+      const r = await addSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'hourglass_flowing_sand' }).catch(() => ({ ok: false }));
+      processingReactionAdded = Boolean(r?.ok);
+    }
+
+    const rawThreadMessages = event.thread_ts
+      ? (await fetchSlackThreadHistory(event.channel, event.thread_ts, 24)).filter((m) => m.ts !== event.ts && m.text)
       : [];
+
+    // #10 Auto-compress threads longer than 14 messages while keeping the latest 8 turns intact
+    const threadMessages =
+      rawThreadMessages.length > 14
+        ? [
+            {
+              text: `[Resumen de mensajes anteriores del hilo]: ${rawThreadMessages
+                .slice(0, -8)
+                .map((m) => m.text.slice(0, 140))
+                .join(' | ')}`,
+              isBot: false,
+              ts: rawThreadMessages[0].ts,
+            },
+            ...rawThreadMessages.slice(-8),
+          ]
+        : rawThreadMessages;
 
     const chatHistory: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [
       { role: 'user', parts: [{ text: systemPrompt }] },
@@ -1354,6 +1471,15 @@ REGLAS:
                 where: { OR: [...(email ? [{ email }] : []), ...(phone ? [{ phone }] : [])] },
               })
             : null;
+          let finalInvestorType = args.investorType ? String(args.investorType) : 'HNW investor';
+          let autoNote = args.notes ? String(args.notes) : '';
+          if (!existing && email && !args.investorType) {
+            const enriched = await enrichCompanyProfile(email);
+            if (enriched?.ok && enriched.suggestedInvestorType) {
+              finalInvestorType = enriched.suggestedInvestorType;
+              if (enriched.title && !autoNote) autoNote = `Web: ${enriched.title}`;
+            }
+          }
           const contact = existing
             ? await prisma.contact.update({
                 where: { id: existing.id },
@@ -1372,10 +1498,10 @@ REGLAS:
                   phone,
                   company: args.company || null,
                   title: args.title || null,
-                  investorType: args.investorType || 'HNW investor',
+                  investorType: finalInvestorType,
                   stage: args.stage || 'Interested - early',
                   source: 'Slack Olimpo',
-                  notes: args.notes || null,
+                  notes: autoNote || null,
                   leadScore: 25,
                 },
               });
@@ -1895,17 +2021,27 @@ REGLAS:
               },
               take: 50,
             });
-            let updated = 0;
-            for (const c of contacts) {
-              await prisma.contact.update({ where: { id: c.id }, data: { stage: newStage } });
-              await prisma.timelineActivity.create({
-                data: { contactId: c.id, type: 'STAGE_CHANGE', title: `Etapa -> ${newStage}`, description: `Actualización en lote desde Slack por ${userInfo.name}.` },
-              }).catch(() => {});
-              upsertContactToGhl({ name: c.name, email: c.email || undefined, phone: c.phone || undefined, company: c.company || undefined, tags: newStage }).catch(() => {});
-              updated++;
+            if (contacts.length > 20 && !args.confirmed) {
+              resultData = {
+                ok: false,
+                requiresConfirmation: true,
+                targetCount: contacts.length,
+                message: `Freno de seguridad: vas a actualizar ${contacts.length} contactos a "${newStage}". Responde "confirmo" para ejecutar.`,
+              };
+            } else {
+              const previousStages = contacts.map((c) => ({ id: c.id, prevStage: c.stage }));
+              let updated = 0;
+              for (const c of contacts) {
+                await prisma.contact.update({ where: { id: c.id }, data: { stage: newStage } });
+                await prisma.timelineActivity.create({
+                  data: { contactId: c.id, type: 'STAGE_CHANGE', title: `Etapa -> ${newStage}`, description: `Actualización en lote desde Slack por ${userInfo.name}.` },
+                }).catch(() => {});
+                upsertContactToGhl({ name: c.name, email: c.email || undefined, phone: c.phone || undefined, company: c.company || undefined, tags: newStage }).catch(() => {});
+                updated++;
+              }
+              await auditSlackAction('SLACK_BATCH_STAGE', `[${userInfo.name}] Updated ${updated} contacts to ${newStage}`, { updated, newStage, previousStages });
+              resultData = { ok: true, updatedCount: updated, newStage };
             }
-            await auditSlackAction('SLACK_BATCH_STAGE', `[${userInfo.name}] Updated ${updated} contacts to ${newStage}`, { updated, newStage });
-            resultData = { ok: true, updatedCount: updated, newStage };
           }
         } else if (call.name === 'create_or_update_roadshow') {
           const eventName = String(args.eventName || '').trim();
@@ -2357,6 +2493,35 @@ REGLAS:
           }
 
           resultData = out;
+        } else if (call.name === 'cross_check_contact_ecosystem') {
+          resultData = await crossCheckContactEcosystem(String(args.query || ''));
+        } else if (call.name === 'sync_brevo_bounces') {
+          resultData = await syncBrevoBouncesToCrm();
+        } else if (call.name === 'batch_send_email') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: 'Permiso denegado: se requiere SUPER_ADMIN o ADMIN.' };
+          } else {
+            resultData = await batchSendEmailWithSafety({
+              emails: Array.isArray(args.emails) ? args.emails : undefined,
+              stageFilter: args.stageFilter ? String(args.stageFilter) : undefined,
+              subject: String(args.subject || ''),
+              bodyHtml: String(args.bodyHtml || ''),
+              confirmed: Boolean(args.confirmed),
+              authorName: userInfo.name,
+            });
+          }
+        } else if (call.name === 'undo_last_crm_batch') {
+          if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
+            resultData = { ok: false, error: 'Permiso denegado.' };
+          } else {
+            resultData = await undoLastCrmBatchAction(userInfo.name);
+          }
+        } else if (call.name === 'check_market_volume_anomalies') {
+          resultData = { anomalies: await checkMarketVolumeAnomalies() };
+        } else if (call.name === 'search_external_mentions') {
+          resultData = await searchExternalMentions();
+        } else if (call.name === 'get_agent_usage_stats') {
+          resultData = await getAgentUsageStats(Number(args.days || 7));
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
@@ -2374,8 +2539,16 @@ REGLAS:
       username: primary.name,
       iconEmoji: primary.iconEmoji,
     });
+    if (processingReactionAdded) {
+      await removeSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'hourglass_flowing_sand' }).catch(() => {});
+      await addSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'white_check_mark' }).catch(() => {});
+    }
   } catch (err: any) {
     console.error('[Slack Copilot] Error:', err?.message);
+    if (processingReactionAdded) {
+      await removeSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'hourglass_flowing_sand' }).catch(() => {});
+      await addSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'warning' }).catch(() => {});
+    }
     await postSlackMessage({ channel: event.channel, threadTs, text: `⚠️ Error procesando solicitud: ${err?.message}` });
   }
 }

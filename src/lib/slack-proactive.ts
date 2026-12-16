@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { getCopperFactsSSOT } from '@/lib/copper-facts';
 import { postSlackMessage, SLACK_CHANNELS } from '@/lib/slack-client';
 import { auditEcosystemConsistency } from '@/lib/zeus-doctrine';
+import { checkMarketVolumeAnomalies } from '@/lib/slack-skills';
 
 const WEB_BASE = (process.env.COPPERGIANT_WEB_URL || 'https://coppergiant.com').replace(/\/$/, '');
 const RADIO_URL = 'https://copper-giant-crm-3-ockham.wu48i0.easypanel.host/radio';
@@ -179,6 +180,11 @@ export async function runMarketAndIntentPulse() {
         }
       }
     } catch {}
+  }
+
+  const volAnomalies = (await checkMarketVolumeAnomalies().catch(() => [])).filter((v) => v.anomalous);
+  for (const va of volAnomalies) {
+    movers.push(`• *Volumen atípico ${va.symbol}:* ${va.latestVolume.toLocaleString()} (${va.ratio}x promedio)`);
   }
 
   let marketPosted: any = { skipped: true };

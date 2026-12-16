@@ -141,6 +141,29 @@ export async function addSlackReaction(params: {
   }
 }
 
+export async function removeSlackReaction(params: {
+  channel: string;
+  timestamp: string;
+  name: string;
+}): Promise<{ ok: boolean }> {
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token) return { ok: false };
+  try {
+    const res = await fetch(`${SLACK_API_BASE}/reactions.remove`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify(params),
+    });
+    const data = await res.json();
+    return { ok: Boolean(data?.ok) };
+  } catch {
+    return { ok: false };
+  }
+}
+
 export async function fetchSlackMessage(channel: string, ts: string): Promise<{ text: string; user?: string } | null> {
   const token = process.env.SLACK_BOT_TOKEN;
   if (!token) return null;

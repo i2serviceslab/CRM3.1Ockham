@@ -150,6 +150,27 @@ export async function githubPatchFile(params: {
     return { ok: true, unchanged: true, repo: label, path: cleanPath, message: 'Sin cambios respecto a main.' };
   }
 
+  // #19 Pre-commit validation for JSON / HTML files
+  if (/\.json$/i.test(cleanPath)) {
+    try {
+      JSON.parse(nextContent);
+    } catch (e: any) {
+      return { ok: false, error: `Validación JSON fallida antes de commit en ${cleanPath}: ${e?.message}` };
+    }
+  } else if (/\.html?$/i.test(cleanPath)) {
+    const ldBlocks = Array.from(nextContent.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi));
+    for (const blk of ldBlocks) {
+      try {
+        JSON.parse(blk[1].trim());
+      } catch (e: any) {
+        return { ok: false, error: `Validación JSON-LD fallida en ${cleanPath}: ${e?.message}` };
+      }
+    }
+    if (nextContent.includes('<html') && !nextContent.includes('</html>')) {
+      return { ok: false, error: `Validación HTML fallida en ${cleanPath}: falta etiqueta de cierre </html>.` };
+    }
+  }
+
   const putUrl = `https://api.github.com/repos/${owner}/${repo}/contents/${cleanPath}`;
   const putRes = await fetch(putUrl, {
     method: 'PUT',
