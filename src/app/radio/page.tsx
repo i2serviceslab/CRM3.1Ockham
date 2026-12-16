@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useCallback } from 'react';
-import { Radio, Play, Pause, SkipForward, SkipBack, Music, RefreshCw, Disc3 } from 'lucide-react';
+import { Radio, Play, Pause, SkipForward, SkipBack, Music, RefreshCw, Disc3, ChevronUp, ChevronDown, Trash2 } from 'lucide-react';
 
 interface RadioTrack {
   id: string;
@@ -76,6 +76,45 @@ export default function CopperGiantRadioPage() {
     if (list.length === 0) return;
     setCurrentIndex((prev) => (prev - 1 + list.length) % list.length);
   }, []);
+
+  const handleRemoveTrack = async (logId?: string, idx?: number) => {
+    if (!logId) return;
+    const nextQueue = queue.filter((t) => t.logId !== logId);
+    setQueue(nextQueue);
+    if (typeof idx === 'number') {
+      if (nextQueue.length === 0) {
+        setMode('stations');
+        setCurrentIndex(0);
+      } else if (idx < currentIndex) {
+        setCurrentIndex((prev) => Math.max(0, prev - 1));
+      } else if (idx === currentIndex && currentIndex >= nextQueue.length) {
+        setCurrentIndex(0);
+      }
+    }
+    await fetch('/api/radio', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ logId }),
+    }).catch(() => {});
+  };
+
+  const handleMoveTrack = async (idx: number, direction: -1 | 1) => {
+    const targetIdx = idx + direction;
+    if (targetIdx < 0 || targetIdx >= queue.length) return;
+    const nextQueue = [...queue];
+    const [moved] = nextQueue.splice(idx, 1);
+    nextQueue.splice(targetIdx, 0, moved);
+    setQueue(nextQueue);
+    if (currentIndex === idx) setCurrentIndex(targetIdx);
+    else if (currentIndex === targetIdx) setCurrentIndex(idx);
+
+    const orderedLogIds = nextQueue.map((t) => t.logId).filter(Boolean);
+    await fetch('/api/radio', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ orderedLogIds }),
+    }).catch(() => {});
+  };
 
   useEffect(() => {
     if (!apiReady || !currentTrack) return;
@@ -245,21 +284,58 @@ export default function CopperGiantRadioPage() {
             {activeList.map((track, idx) => {
               const active = idx === currentIndex;
               return (
-                <button
-                  key={`${track.id}-${idx}`}
+                <div
+                  key={`${track.id}-${track.logId || idx}`}
                   onClick={() => setCurrentIndex(idx)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') setCurrentIndex(idx);
+                  }}
                   className={`w-full text-left p-3 rounded-lg border transition cursor-pointer ${
                     active
                       ? 'bg-[#FF002C]/15 border-[#FF002C]/50 text-white'
                       : 'bg-white/[0.02] border-white/5 text-zinc-300 hover:bg-white/5'
                   }`}
                 >
-                  <div className="text-xs font-bold line-clamp-2">{track.title}</div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="text-xs font-bold line-clamp-2 flex-1">{track.title}</div>
+                    {mode === 'queue' && track.logId && (
+                      <div className="flex items-center gap-1 shrink-0" onClick={(e) => e.stopPropagation()}>
+                        <button
+                          type="button"
+                          title="Subir en la cola"
+                          disabled={idx === 0}
+                          onClick={() => handleMoveTrack(idx, -1)}
+                          className="p-1 rounded bg-white/5 hover:bg-white/15 disabled:opacity-30 text-zinc-300 cursor-pointer"
+                        >
+                          <ChevronUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Bajar en la cola"
+                          disabled={idx === activeList.length - 1}
+                          onClick={() => handleMoveTrack(idx, 1)}
+                          className="p-1 rounded bg-white/5 hover:bg-white/15 disabled:opacity-30 text-zinc-300 cursor-pointer"
+                        >
+                          <ChevronDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Quitar de la cola"
+                          onClick={() => handleRemoveTrack(track.logId, idx)}
+                          className="p-1 rounded bg-white/5 hover:bg-[#FF002C]/30 text-zinc-300 hover:text-[#FF002C] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </div>
                   <div className="text-[11px] text-zinc-400 mt-1 flex items-center justify-between">
                     <span>{track.mood || track.requestedBy}</span>
                     {active && <span className="text-[#FF002C] font-mono text-[10px]">SONANDO</span>}
                   </div>
-                </button>
+                </div>
               );
             })}
           </div>

@@ -32,13 +32,20 @@ export async function GET() {
             logId: log.id,
             title: String(meta.title || log.description || 'Track'),
             requestedBy: String(meta.requestedBy || 'Equipo'),
+            sortOrder: typeof meta.sortOrder === 'number' ? meta.sortOrder : null,
             createdAt: log.createdAt,
           };
         } catch {
           return null;
         }
       })
-      .filter(Boolean);
+      .filter((x): x is NonNullable<typeof x> => Boolean(x))
+      .sort((a, b) => {
+        if (a.sortOrder !== null && b.sortOrder !== null) return a.sortOrder - b.sortOrder;
+        if (a.sortOrder !== null) return 1;
+        if (b.sortOrder !== null) return -1;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
 
     return NextResponse.json({
       ok: true,
@@ -47,5 +54,56 @@ export async function GET() {
     });
   } catch (err: any) {
     return NextResponse.json({ ok: false, error: err?.message, queue: [], stations: DEFAULT_STATIONS }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const logId = String(body?.logId || '').trim();
+    if (!logId) {
+      return NextResponse.json({ ok: false, error: 'logId requerido' }, { status: 400 });
+    }
+    await prisma.systemAuditLog.deleteMany({
+      where: { id: logId, action: 'RADIO_TRACK' },
+    });
+    return NextResponse.json({ ok: true, deletedId: logId });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
+  }
+}
+
+export async function PATCH(request: Request) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const orderedLogIds: string[] = Array.isArray(body?.orderedLogIds)
+      ? body.orderedLogIds.map((id: any) => String(id).trim()).filter(Boolean)
+      : [];
+    if (orderedLogIds.length === 0) {
+      return NextResponse.json({ ok: false, error: 'orderedLogIds requerido' }, { status: 400 });
+    }
+
+    const logs = await prisma.systemAuditLog.findMany({
+      where: { id: { in: orderedLogIds }, action: 'RADIO_TRACK' },
+    });
+    const byId = new Map(logs.map((l) => [l.id, l]));
+
+    for (let i = 0; i < orderedLogIds.length; i++) {
+      const log = byId.get(orderedLogIds[i]);
+      if (!log) continue;
+      let meta: any = {};
+      try {
+        meta = JSON.parse(log.metadata || '{}');
+      } catch {}
+      meta.sortOrder = i;
+      await prisma.systemAuditLog.update({
+        where: { id: log.id },
+        data: { metadata: JSON.stringify(meta) },
+      });
+    }
+
+    return NextResponse.json({ ok: true, updatedCount: orderedLogIds.length });
+  } catch (err: any) {
+    return NextResponse.json({ ok: false, error: err?.message }, { status: 500 });
   }
 }
