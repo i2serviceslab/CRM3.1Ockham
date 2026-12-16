@@ -92,10 +92,10 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
     if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'create_or_update_roadshow', 'schedule_dm_reminder'].includes(t)) {
       keys.add('CHRONOS');
     }
-    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement', 'import_leads_from_slack_file'].includes(t)) {
+    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement', 'import_leads_from_slack_file', 'list_contacts_by_platform'].includes(t)) {
       keys.add('PLUTUS');
     }
-    if (['import_leads_from_slack_file'].includes(t)) {
+    if (['import_leads_from_slack_file', 'list_contacts_by_platform'].includes(t)) {
       keys.add('HERMES');
     }
     if (['generate_meeting_minutes', 'get_crm_and_ghl_summary'].includes(t)) {
@@ -1236,6 +1236,18 @@ export async function handleSlackMessageEvent(event: {
               },
             },
           },
+          {
+            name: 'list_contacts_by_platform',
+            description: 'Consulta contactos reales con nombre, email, teléfono y fecha en el CRM interno, GoHighLevel (GHL) y Brevo, ordenados por más antiguos (oldest / primer contacto) o más recientes (newest).',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                platform: { type: SchemaType.STRING, description: '"all" | "crm" | "ghl" | "brevo" (default "all").' },
+                order: { type: SchemaType.STRING, description: '"oldest" (primer contacto) o "newest" (últimos agregados).' },
+                limit: { type: SchemaType.NUMBER, description: 'Cantidad por plataforma (default 5, max 20).' },
+              },
+            },
+          },
         ],
       },
     ],
@@ -1258,7 +1270,7 @@ ${zeusDoctrineBlock}
 ${zeusChannelPrompt}
 
 REGLAS:
-1. Usa SIEMPRE las herramientas disponibles para consultar o modificar datos reales; nunca inventes cifras, precios ni contactos.
+1. Usa SIEMPRE las herramientas disponibles para consultar o modificar datos reales; NUNCA inventes cifras, precios, historias genéricas ni nombres de contactos. Si preguntan por el primer contacto, últimos contactos o nombres reales en CRM, Brevo o GoHighLevel, llama a \`list_contacts_by_platform\` y entrega exactamente los nombres, emails y fechas devueltos por la herramienta (si una plataforma falla, dilo tal cual).
 2. Si preguntan por acciones, bolsa, CGNT, cobre, oro o mercado, llama a \`get_live_market_report\`; si piden comparar contra pares mineros, llama a \`compare_mining_peers\`; si piden CEO.CA o noticias mineras, llama a \`get_ceoca_and_mining_news\`.
 3. Si te piden un "brief" de alguien, llama a \`search_contacts\` (y si hace falta \`search_ghl_live\`). Si piden agregar una nota a un contacto, usa \`add_contact_note\`.
 4. Si piden listar o completar tareas, usa \`list_tasks\` o \`complete_task\`. Si piden minuta de reunión, usa \`generate_meeting_minutes\`.
@@ -2286,6 +2298,65 @@ REGLAS:
               };
             }
           }
+        } else if (call.name === 'list_contacts_by_platform') {
+          const platform = String(args.platform || 'all').toLowerCase();
+          const isOldest = String(args.order || 'newest').toLowerCase() === 'oldest';
+          const limit = Math.min(20, Math.max(1, Number(args.limit || 5)));
+          const out: Record<string, any> = { order: isOldest ? 'oldest' : 'newest', limit };
+
+          if (platform === 'all' || platform === 'crm') {
+            const crmContacts = await prisma.contact.findMany({
+              orderBy: { createdAt: isOldest ? 'asc' : 'desc' },
+              take: limit,
+              select: { id: true, name: true, email: true, phone: true, company: true, source: true, stage: true, createdAt: true },
+            });
+            out.crm = crmContacts;
+          }
+
+          if (platform === 'all' || platform === 'brevo') {
+            if (!process.env.BREVO_API_KEY) {
+              out.brevo = { error: 'BREVO_API_KEY no configurada' };
+            } else {
+              const bRes = await fetch(`https://api.brevo.com/v3/contacts?limit=${limit}&sort=${isOldest ? 'asc' : 'desc'}`, {
+                headers: { 'api-key': process.env.BREVO_API_KEY, Accept: 'application/json' },
+              }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+              out.brevo = (bRes?.contacts || []).map((c: any) => ({
+                id: c.id,
+                name: [c.attributes?.FIRSTNAME, c.attributes?.LASTNAME].filter(Boolean).join(' ').trim() || c.email,
+                email: c.email,
+                company: c.attributes?.COMPANY || null,
+                createdAt: c.createdAt,
+              }));
+            }
+          }
+
+          if (platform === 'all' || platform === 'ghl') {
+            try {
+              const { locationId } = getGhlConfig();
+              const gRes = await ghlFetch(`/contacts/?locationId=${locationId}&limit=100`).catch(() => null);
+              const rawList: any[] = gRes?.body?.contacts || [];
+              const sorted = [...rawList].sort((a, b) => {
+                const ta = new Date(a.dateAdded || 0).getTime();
+                const tb = new Date(b.dateAdded || 0).getTime();
+                return isOldest ? ta - tb : tb - ta;
+              });
+              out.ghl = {
+                note: rawList.length === 100 ? 'Muestra de hasta 100 contactos devueltos por GHL API' : undefined,
+                contacts: sorted.slice(0, limit).map((c: any) => ({
+                  id: c.id,
+                  name: c.contactName || [c.firstName, c.lastName].filter(Boolean).join(' ').trim() || c.email || 'Sin nombre',
+                  email: c.email || null,
+                  phone: c.phone || null,
+                  company: c.companyName || null,
+                  dateAdded: c.dateAdded || null,
+                })),
+              };
+            } catch (e: any) {
+              out.ghl = { error: e?.message || 'Error consultando GHL' };
+            }
+          }
+
+          resultData = out;
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
