@@ -1,5 +1,6 @@
 import { GoogleGenerativeAI, SchemaType } from '@google/generative-ai';
 import { jsPDF } from 'jspdf';
+import * as XLSX from 'xlsx';
 import { prisma } from '@/lib/prisma';
 import { COPPER_GIANT_TENANT_ID } from '@/lib/auth';
 import { parseCardImage } from '@/lib/card-ocr';
@@ -22,6 +23,7 @@ import {
   addSlackReaction,
   downloadSlackFile,
   fetchSlackMessage,
+  fetchSlackThreadFiles,
   fetchSlackThreadHistory,
   getSlackUserInfo,
   notifySlackLeads,
@@ -90,8 +92,11 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
     if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'create_or_update_roadshow', 'schedule_dm_reminder'].includes(t)) {
       keys.add('CHRONOS');
     }
-    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement'].includes(t)) {
+    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement', 'import_leads_from_slack_file'].includes(t)) {
       keys.add('PLUTUS');
+    }
+    if (['import_leads_from_slack_file'].includes(t)) {
+      keys.add('HERMES');
     }
     if (['generate_meeting_minutes', 'get_crm_and_ghl_summary'].includes(t)) {
       keys.add('METIS');
@@ -572,6 +577,25 @@ async function handleSlackDjRequest(rawText: string, channel: string, requester:
   }
 }
 
+function parseSpreadsheetBuffer(buf: Buffer): {
+  sheetName: string;
+  totalRows: number;
+  headers: string[];
+  rows: Record<string, any>[];
+} | null {
+  try {
+    const wb = XLSX.read(buf, { type: 'buffer', cellDates: true });
+    const sheetName = wb.SheetNames?.[0];
+    if (!sheetName) return null;
+    const sheet = wb.Sheets[sheetName];
+    const rows = XLSX.utils.sheet_to_json<Record<string, any>>(sheet, { defval: '' });
+    const headers = rows.length > 0 ? Object.keys(rows[0]) : [];
+    return { sheetName, totalRows: rows.length, headers, rows };
+  } catch {
+    return null;
+  }
+}
+
 async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
   textBlocks: string[];
   multimodalParts: Array<{ inlineData: { mimeType: string; data: string } }>;
@@ -588,6 +612,25 @@ async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
 
     const buf = await downloadSlackFile(downloadUrl);
     if (!buf) continue;
+
+    const isSpreadsheet =
+      mime.includes('spreadsheet') ||
+      mime.includes('excel') ||
+      /\.(xlsx|xls|ods)$/i.test(lowerName);
+
+    if (isSpreadsheet) {
+      const parsed = parseSpreadsheetBuffer(buf);
+      if (parsed) {
+        const previewRows = parsed.rows.slice(0, 35);
+        textBlocks.push(
+          `=== HOJA DE CÁLCULO ADJUNTA: ${name} (Hoja: ${parsed.sheetName}, Total filas: ${parsed.totalRows}, Columnas: ${parsed.headers.join(', ')}) ===\n` +
+            JSON.stringify(previewRows, null, 2).slice(0, 45000)
+        );
+      } else {
+        textBlocks.push(`[Archivo Excel adjunto no legible: ${name}]`);
+      }
+      continue;
+    }
 
     const isTextLike =
       mime.startsWith('text/') ||
@@ -670,26 +713,36 @@ export async function handleSlackMessageEvent(event: {
     return;
   }
 
-  const hasFiles = Array.isArray(event.files) && event.files.length > 0;
-  if (!rawText && !hasFiles) return;
+  const hasDirectFiles = Array.isArray(event.files) && event.files.length > 0;
+  const mentionsThreadFile =
+    !hasDirectFiles &&
+    Boolean(event.thread_ts) &&
+    /\b(archivo|excel|xlsx|csv|leads|lista|estos|esos|pdf|documento|sube|importa|env[ií]a|adjunt)/i.test(rawText);
+  const threadFiles = mentionsThreadFile && event.thread_ts
+    ? await fetchSlackThreadFiles(event.channel, event.thread_ts)
+    : [];
+  const activeFiles = hasDirectFiles ? event.files! : threadFiles;
+  const hasFiles = activeFiles.length > 0;
+
+  if (!rawText && !hasDirectFiles) return;
   if (!isMention && !isDirectMsg && !isTeamChannel && !isSeoChannel && !isOperationalChannel) return;
 
   // 1. Standalone business-card OCR or standalone voice-note transcription (no custom prompt, or explicit card scan request)
-  if (hasFiles) {
+  if (hasDirectFiles) {
     const wantsCardScan = /\b(tarjeta|card|escanea|escanear|ocr)\b/i.test(rawText);
-    const allImagesOrAudio = event.files!.every((f) => {
+    const allImagesOrAudio = activeFiles.every((f) => {
       const m = String(f.mimetype || '').toLowerCase();
       const n = String(f.name || '').toLowerCase();
       return m.startsWith('image/') || m.startsWith('audio/') || /\.(jpg|jpeg|png|webp|ogg|mp3|m4a|wav|webm)$/i.test(n);
     });
     if (allImagesOrAudio && (!rawText || wantsCardScan)) {
-      const handled = await handleSlackFiles(event.files!, event.channel, threadTs, userInfo.name, rawText);
+      const handled = await handleSlackFiles(activeFiles, event.channel, threadTs, userInfo.name, rawText);
       if (handled) return;
     }
   }
 
   const { textBlocks, multimodalParts } = hasFiles
-    ? await extractSlackAttachmentsForGemini(event.files!)
+    ? await extractSlackAttachmentsForGemini(activeFiles)
     : { textBlocks: [], multimodalParts: [] };
 
   const defaultFilePrompt =
@@ -1171,6 +1224,18 @@ export async function handleSlackMessageEvent(event: {
               required: ['investorOrTopic'],
             },
           },
+          {
+            name: 'import_leads_from_slack_file',
+            description: 'Importa masivamente todos los leads de un archivo Excel (.xlsx/.xls) o .csv adjunto en el mensaje o hilo de Slack directamente a TODO el ecosistema: nuestro CRM interno + GoHighLevel + Brevo.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                defaultStage: { type: SchemaType.STRING, description: 'Etapa inicial opcional (ej. "Prospecting", "New Lead").' },
+                defaultSource: { type: SchemaType.STRING, description: 'Origen opcional (ej. "Website / Last Week").' },
+                fileName: { type: SchemaType.STRING, description: 'Nombre parcial del archivo si hay varios adjuntos.' },
+              },
+            },
+          },
         ],
       },
     ],
@@ -1206,7 +1271,11 @@ REGLAS:
    • En #crm-leads / #directorio-ir: ejecuta fusión de duplicados (\`merge_duplicate_contacts\`), cambios de etapa en lote CRM+GHL (\`batch_update_contacts_stage\`), notas, tareas y exportaciones CSV.
    • En #alertas-argus: diagnostica URLs en vivo (\`inspect_live_url\`), revisa código en GitHub y reinicia/redespliega servicios (\`trigger_easypanel_deploy\`) cuando se autorice.
    • En #roadshows-y-agenda: gestiona eventos y reuniones (\`create_or_update_roadshow\`), minutas (\`generate_meeting_minutes\`) y envía follow-ups con el Deck vía Brevo (\`send_followup_email\`).
-10. IMPORTANTE DE FORMATO SLACK: Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.`;
+10. IMPORTANTE DE FORMATO Y ESTILO EJECUTIVO:
+   • Usa negritas de Slack con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), y viñetas con •.
+   • NUNCA menciones nombres técnicos internos de herramientas (como \`create_or_update_contact\`, \`import_leads_from_slack_file\`, \`audit_seo_page\`, etc.) en tu respuesta al usuario; habla en lenguaje natural de negocio.
+   • CERO BLOQUEOS NI EXCUSAS: si el usuario adjuntó un archivo (Excel/CSV/PDF/MD/audio) en el mensaje o en el hilo, úsalo de inmediato sin volver a pedir los datos.
+   • ECOSISTEMA UNIFICADO: toda operación sobre leads/contactos impacta al ecosistema completo (nuestro CRM interno + GoHighLevel + Brevo).`;
 
   try {
     const threadMessages = event.thread_ts
@@ -1749,7 +1818,7 @@ REGLAS:
           if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
             resultData = { ok: false, error: `Permiso denegado: tu rol (${role}) no puede subir archivos a GitHub.` };
           } else {
-            const files = event.files || [];
+            const files = activeFiles;
             const wantedName = String(args.slackFileName || '').toLowerCase();
             const targetFile =
               files.find((f) => wantedName && String(f.name || '').toLowerCase().includes(wantedName)) ||
@@ -2047,12 +2116,176 @@ REGLAS:
               select: { name: true, company: true, investorType: true, stage: true, notes: true },
             }),
           ]);
-          resultData = {
+            resultData = {
             contact,
             ianVoiceRules: docs.filter((d) => !d.expired && ['IAN_VOICE', 'DECISION_RULE', 'RED_LINE'].includes(String(d.aiCategory))).map((d) => d.aiSummary),
             ssotMocoa: facts.mocoa,
             incomingMessage: String(args.incomingMessage || ''),
           };
+        } else if (call.name === 'import_leads_from_slack_file') {
+          let files = activeFiles;
+          if ((!files || files.length === 0) && event.thread_ts) {
+            files = await fetchSlackThreadFiles(event.channel, event.thread_ts);
+          }
+          const wanted = String(args.fileName || '').toLowerCase();
+          const targetFile =
+            files.find((f) => wanted && String(f.name || '').toLowerCase().includes(wanted)) ||
+            files.find((f) => /\.(xlsx|xls|csv|ods)$/i.test(String(f.name || ''))) ||
+            files[0];
+
+          if (!targetFile?.url_private_download) {
+            resultData = { ok: false, error: 'No encontré ningún archivo Excel/CSV en este mensaje ni en el hilo.' };
+          } else {
+            const buf = await downloadSlackFile(targetFile.url_private_download);
+            const parsed = buf ? parseSpreadsheetBuffer(buf) : null;
+            if (!parsed || parsed.rows.length === 0) {
+              resultData = { ok: false, error: `No se pudieron leer filas en ${targetFile.name}.` };
+            } else {
+              const pickField = (row: Record<string, any>, patterns: RegExp[]): string => {
+                for (const key of Object.keys(row)) {
+                  if (patterns.some((re) => re.test(key.trim()))) {
+                    const val = row[key];
+                    if (val instanceof Date) return val.toISOString().slice(0, 10);
+                    const s = String(val ?? '').trim();
+                    if (s) return s;
+                  }
+                }
+                return '';
+              };
+
+              let createdInCrm = 0;
+              let updatedInCrm = 0;
+              let syncedToGhl = 0;
+              let syncedToBrevo = 0;
+              let skipped = 0;
+              const sampleNames: string[] = [];
+              const defaultStage = String(args.defaultStage || 'Prospecting');
+              const defaultSource = String(args.defaultSource || `Slack Import (${targetFile.name})`);
+
+              for (const row of parsed.rows.slice(0, 200)) {
+                const email = pickField(row, [/^e-?mail$/i, /correo/i]).toLowerCase();
+                const firstName = pickField(row, [/^first\s*name$/i, /^nombre$/i]);
+                const lastName = pickField(row, [/^last\s*name$/i, /^apellido/i]);
+                const fullNameRaw = pickField(row, [/^full\s*name$/i, /^name$/i, /^contacto$/i]);
+                const name = fullNameRaw || [firstName, lastName].filter(Boolean).join(' ').trim() || (email ? email.split('@')[0] : '');
+
+                if (!email && !name) {
+                  skipped++;
+                  continue;
+                }
+
+                const company = pickField(row, [/company/i, /empresa/i, /fund/i, /fondo/i]);
+                const phone = pickField(row, [/phone/i, /tel[eé]fono/i, /whatsapp/i, /cel/i]);
+                const title = pickField(row, [/title/i, /cargo/i, /role/i]);
+                const investorType = pickField(row, [/investor\s*type/i, /tipo/i]) || 'Lead Web / Newsletter';
+                const dateSubmitted = pickField(row, [/date/i, /fecha/i, /submitted/i]);
+                const engagement = pickField(row, [/engagement/i, /score/i, /interes/i, /notes/i, /notas/i]);
+                const location = pickField(row, [/location/i, /city/i, /country/i, /pa[ií]s/i, /ciudad/i]);
+
+                const noteParts = [
+                  dateSubmitted ? `Fecha: ${dateSubmitted}` : '',
+                  engagement ? `Engagement: ${engagement}` : '',
+                  `Archivo: ${targetFile.name}`,
+                ].filter(Boolean).join(' | ');
+
+                const existing = email
+                  ? await prisma.contact.findFirst({ where: { email } })
+                  : await prisma.contact.findFirst({ where: { name } });
+
+                let contactId = '';
+                if (existing) {
+                  await prisma.contact.update({
+                    where: { id: existing.id },
+                    data: {
+                      name: existing.name || name,
+                      ...(company && !existing.company ? { company } : {}),
+                      ...(phone && !existing.phone ? { phone } : {}),
+                      ...(title && !existing.title ? { title } : {}),
+                      ...(location && !existing.location ? { location } : {}),
+                      notes: existing.notes ? `${existing.notes}\n${noteParts}` : noteParts,
+                    },
+                  });
+                  contactId = existing.id;
+                  updatedInCrm++;
+                } else {
+                  const created = await prisma.contact.create({
+                    data: {
+                      tenantId: COPPER_GIANT_TENANT_ID,
+                      name,
+                      email: email || null,
+                      phone: phone || null,
+                      company: company || null,
+                      title: title || null,
+                      location: location || null,
+                      investorType,
+                      stage: defaultStage,
+                      source: defaultSource,
+                      notes: noteParts,
+                    },
+                  });
+                  contactId = created.id;
+                  createdInCrm++;
+                }
+
+                await prisma.timelineActivity.create({
+                  data: {
+                    contactId,
+                    type: 'NOTE',
+                    title: 'Importación Ecosistema (Slack)',
+                    description: `${noteParts} — Subido por ${userInfo.name}`,
+                  },
+                }).catch(() => {});
+
+                const ghlRes = await upsertContactToGhl({
+                  name,
+                  email: email || undefined,
+                  phone: phone || undefined,
+                  company: company || undefined,
+                  title: title || undefined,
+                  location: location || undefined,
+                  investorType,
+                  source: defaultSource,
+                  tags: 'Slack Import',
+                }).catch(() => ({ success: false }));
+                if (ghlRes?.success) syncedToGhl++;
+
+                if (email) {
+                  const brevoRes = await syncContactToBrevo({
+                    name,
+                    email,
+                    company: company || undefined,
+                    title: title || undefined,
+                    source: defaultSource,
+                    phone: phone || undefined,
+                  }).catch(() => ({ success: false }));
+                  if (brevoRes?.success) syncedToBrevo++;
+                }
+
+                if (sampleNames.length < 8) sampleNames.push(`${name}${email ? ` (${email})` : ''}`);
+              }
+
+              await auditSlackAction('SLACK_BATCH_LEADS_IMPORT', `[${userInfo.name}] ${targetFile.name}: +${createdInCrm} nuevos, ${updatedInCrm} actualizados, ${syncedToGhl} GHL, ${syncedToBrevo} Brevo`, {
+                fileName: targetFile.name,
+                totalRows: parsed.totalRows,
+                createdInCrm,
+                updatedInCrm,
+                syncedToGhl,
+                syncedToBrevo,
+              });
+
+              resultData = {
+                ok: true,
+                fileName: targetFile.name,
+                totalRows: parsed.totalRows,
+                createdInCrm,
+                updatedInCrm,
+                syncedToGhl,
+                syncedToBrevo,
+                skipped,
+                sampleNames,
+              };
+            }
+          }
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);

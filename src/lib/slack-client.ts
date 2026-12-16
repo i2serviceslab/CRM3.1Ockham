@@ -194,6 +194,26 @@ export async function fetchSlackThreadHistory(
   }
 }
 
+export async function fetchSlackThreadFiles(channel: string, threadTs: string): Promise<any[]> {
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token || !channel || !threadTs) return [];
+  try {
+    const res = await fetch(
+      `${SLACK_API_BASE}/conversations.replies?channel=${encodeURIComponent(channel)}&ts=${encodeURIComponent(threadTs)}&limit=10`,
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const data = await res.json();
+    if (!data?.ok || !Array.isArray(data?.messages)) return [];
+    const files: any[] = [];
+    for (const m of data.messages) {
+      if (Array.isArray(m?.files)) files.push(...m.files);
+    }
+    return files;
+  } catch {
+    return [];
+  }
+}
+
 export async function downloadSlackFile(urlPrivateDownload: string): Promise<Buffer | null> {
   const token = process.env.SLACK_BOT_TOKEN;
   if (!token || !urlPrivateDownload) return null;
