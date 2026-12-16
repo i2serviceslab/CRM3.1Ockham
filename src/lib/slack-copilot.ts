@@ -44,10 +44,12 @@ import {
 } from '@/lib/slack-skills';
 import {
   COPPER_GIANT_BRAND_KIT,
+  FORMAT_PRESETS,
   generateOrEditImageNanoBanana,
   generateVideoWithVeo,
   getBrandKitCustomRules,
   saveBrandKitRule,
+  saveBrandKitVisualAsset,
 } from '@/lib/apollo-studio';
 
 const OLYMPIC_AGENTS = {
@@ -80,7 +82,7 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
   }
 
   for (const t of calledTools) {
-    if (['generate_or_edit_image', 'generate_video_veo', 'get_brand_kit', 'save_brand_kit_rule'].includes(t)) {
+    if (['generate_or_edit_image', 'generate_video_veo', 'get_brand_kit', 'save_brand_kit_rule', 'save_brand_kit_asset'].includes(t)) {
       keys.add('APOLLO');
     }
     if (['save_zeus_doctrine', 'archive_zeus_doctrine', 'list_zeus_doctrines', 'review_agent_activity', 'audit_ecosystem_consistency', 'get_agent_alignment_score', 'request_zeus_approval', 'generate_ceo_qa_simulator', 'draft_as_ian_double'].includes(t)) {
@@ -774,7 +776,7 @@ export async function handleSlackMessageEvent(event: {
   const mentionsThreadFile =
     !hasDirectFiles &&
     Boolean(event.thread_ts) &&
-    /\b(archivo|excel|xlsx|csv|leads|lista|estos|esos|pdf|documento|sube|importa|env[ií]a|adjunt)/i.test(rawText);
+    /\b(archivo|excel|xlsx|csv|leads|lista|estos|esos|pdf|documento|sube|importa|env[ií]a|adjunt|variante|variantes|imagen|foto|banner|logo|encuadre|referencia|marca|brand|edita|cambia|misma|estilo)/i.test(rawText);
   const threadFiles = mentionsThreadFile && event.thread_ts
     ? await fetchSlackThreadFiles(event.channel, event.thread_ts)
     : [];
@@ -1354,14 +1356,17 @@ export async function handleSlackMessageEvent(event: {
           },
           {
             name: 'generate_or_edit_image',
-            description: 'Genera una imagen nueva o edita una imagen adjunta en el mensaje/hilo usando Nano Banana 3 (gemini-nano-banana-3) aplicando el Brand Kit oficial de Copper Giant (#FF002C, #070708) y la sube directo a Slack.',
+            description: 'Genera 1 a 3 variantes de imagen o edita una imagen adjunta en el mensaje/hilo usando Nano Banana 3, aplicando el Brand Kit oficial, presets de formato, negativos y referencias visuales.',
             parameters: {
               type: SchemaType.OBJECT,
               properties: {
-                prompt: { type: SchemaType.STRING, description: 'Descripción detallada en inglés o español de la imagen a generar o de la edición a aplicar.' },
-                useAttachedImage: { type: SchemaType.BOOLEAN, description: 'True si debe editar la imagen adjunta en el mensaje o hilo.' },
+                prompt: { type: SchemaType.STRING, description: 'Descripción detallada de la imagen a generar o de la edición/variación.' },
+                useAttachedImage: { type: SchemaType.BOOLEAN, description: 'True si debe editar o hacer variantes sobre la imagen adjunta en el mensaje o hilo.' },
                 applyBrandStyle: { type: SchemaType.BOOLEAN, description: 'Aplicar paleta y manual de estilo de Copper Giant (default true).' },
                 includeLogo: { type: SchemaType.BOOLEAN, description: 'Incluir el logo oficial PNG de Copper Giant como referencia visual.' },
+                formatPreset: { type: SchemaType.STRING, description: 'Preset: linkedin_post | linkedin_banner | slide_deck | story_reel | square | youtube_thumb.' },
+                referenceName: { type: SchemaType.STRING, description: 'Nombre de una referencia visual guardada previamente en Apollo Brand Kit.' },
+                variantsCount: { type: SchemaType.NUMBER, description: 'Número de variantes a generar (1 a 3, default 1).' },
               },
               required: ['prompt'],
             },
@@ -1382,7 +1387,7 @@ export async function handleSlackMessageEvent(event: {
           },
           {
             name: 'get_brand_kit',
-            description: 'Entrega el Set de Marca y Manual de Estilo de Copper Giant (colores hex, tipografías, enlaces a logos SVG/PNG, fotos de referencia y ejemplos de prompts). Opcionalmente sube el logo PNG oficial al hilo.',
+            description: 'Entrega el Set de Marca y Manual de Estilo de Copper Giant (colores hex, tipografías, presets, reglas/negativos guardados, logos y ejemplos). Opcionalmente sube el logo PNG oficial al hilo.',
             parameters: {
               type: SchemaType.OBJECT,
               properties: {
@@ -1392,14 +1397,27 @@ export async function handleSlackMessageEvent(event: {
           },
           {
             name: 'save_brand_kit_rule',
-            description: 'Guarda una nueva regla visual, color o directriz del manual de estilo en "Apollo Brand Kit" del CRM.',
+            description: 'Guarda una nueva regla visual (STYLE) o prohibición/qué NO hacer (NEGATIVE) en "Apollo Brand Kit" del CRM.',
             parameters: {
               type: SchemaType.OBJECT,
               properties: {
                 title: { type: SchemaType.STRING },
                 rule: { type: SchemaType.STRING },
+                ruleType: { type: SchemaType.STRING, description: '"STYLE" o "NEGATIVE" (para prohibiciones de marca).' },
               },
               required: ['title', 'rule'],
+            },
+          },
+          {
+            name: 'save_brand_kit_asset',
+            description: 'Guarda una imagen, logo o moodboard subido en Slack dentro del "Apollo Brand Kit" para que los diseñadores puedan reutilizarlo como referencia visual.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                name: { type: SchemaType.STRING, description: 'Nombre corto de la referencia (ej. "Logo Alterno", "Estilo LinkedIn").' },
+                description: { type: SchemaType.STRING, description: 'Cómo o cuándo usar esta referencia visual.' },
+              },
+              required: ['name'],
             },
           },
         ],
@@ -2623,6 +2641,9 @@ REGLAS:
             inputMimeType: inputMime,
             applyBrandStyle: args.applyBrandStyle !== false,
             includeLogo: Boolean(args.includeLogo),
+            formatPreset: args.formatPreset ? String(args.formatPreset) : undefined,
+            referenceName: args.referenceName ? String(args.referenceName) : undefined,
+            variantsCount: args.variantsCount ? Number(args.variantsCount) : 1,
             channel: event.channel,
             threadTs,
             requester: userInfo.name,
@@ -2666,9 +2687,30 @@ REGLAS:
               }
             } catch {}
           }
-          resultData = { ...COPPER_GIANT_BRAND_KIT, customRules };
+          resultData = { ...COPPER_GIANT_BRAND_KIT, formatPresets: Object.keys(FORMAT_PRESETS), customRules };
         } else if (call.name === 'save_brand_kit_rule') {
-          resultData = await saveBrandKitRule(String(args.title || 'Regla de Marca'), String(args.rule || ''));
+          resultData = await saveBrandKitRule(
+            String(args.title || 'Regla de Marca'),
+            String(args.rule || ''),
+            String(args.ruleType || '').toUpperCase() === 'NEGATIVE' ? 'NEGATIVE' : 'STYLE'
+          );
+        } else if (call.name === 'save_brand_kit_asset') {
+          const imgFile = activeFiles.find((f) => String(f.mimetype || '').startsWith('image/') || /\.(png|jpg|jpeg|webp)$/i.test(String(f.name || '')));
+          if (!imgFile?.url_private_download) {
+            resultData = { ok: false, error: 'No encontré ninguna imagen adjunta en este mensaje o hilo para guardar.' };
+          } else {
+            const dl = await downloadSlackFile(imgFile.url_private_download);
+            if (!dl) {
+              resultData = { ok: false, error: 'Error descargando imagen de Slack.' };
+            } else {
+              resultData = await saveBrandKitVisualAsset({
+                name: String(args.name || imgFile.name || 'Referencia Visual'),
+                description: String(args.description || args.name || 'Referencia visual de marca'),
+                buffer: dl,
+                mimeType: String(imgFile.mimetype || 'image/png'),
+              });
+            }
+          }
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);

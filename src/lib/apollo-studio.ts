@@ -52,7 +52,16 @@ export async function getBrandKitCustomRules(): Promise<string[]> {
   }
 }
 
-export async function saveBrandKitRule(title: string, rule: string) {
+export const FORMAT_PRESETS: Record<string, { label: string; aspect: string; framingHint: string }> = {
+  linkedin_post: { label: 'LinkedIn Post (4:5)', aspect: '4:5', framingHint: 'Vertical 4:5 portrait framing optimized for LinkedIn feed.' },
+  linkedin_banner: { label: 'LinkedIn Banner (16:9)', aspect: '16:9', framingHint: 'Wide 16:9 horizontal banner framing with clean negative space for text/logo.' },
+  slide_deck: { label: 'Slide Presentación (16:9)', aspect: '16:9', framingHint: 'Widescreen 16:9 executive presentation slide background framing.' },
+  story_reel: { label: 'Story / Reel (9:16)', aspect: '9:16', framingHint: 'Vertical 9:16 mobile full-screen framing.' },
+  square: { label: 'Cuadrado (1:1)', aspect: '1:1', framingHint: 'Balanced 1:1 square framing.' },
+  youtube_thumb: { label: 'Miniatura YouTube (16:9)', aspect: '16:9', framingHint: 'High-impact 16:9 thumbnail composition.' },
+};
+
+export async function saveBrandKitRule(title: string, rule: string, ruleType: 'STYLE' | 'NEGATIVE' = 'STYLE') {
   let folder = await prisma.mediaFolder.findFirst({ where: { name: 'Apollo Brand Kit' } });
   if (!folder) {
     folder = await prisma.mediaFolder.create({
@@ -61,6 +70,7 @@ export async function saveBrandKitRule(title: string, rule: string) {
   }
   const cleanTitle = String(title || 'Regla de Marca').trim().slice(0, 80);
   const cleanRule = String(rule || '').trim().slice(0, 1000);
+  const category = ruleType === 'NEGATIVE' ? 'Brand Negative' : 'Brand Kit';
   const created = await prisma.mediaFile.create({
     data: {
       tenantId: COPPER_GIANT_TENANT_ID,
@@ -70,11 +80,66 @@ export async function saveBrandKitRule(title: string, rule: string) {
       url: '',
       mimeType: 'text/markdown',
       size: Buffer.byteLength(cleanRule, 'utf8'),
-      aiCategory: 'Brand Kit',
+      aiCategory: category,
       aiSummary: cleanRule,
     },
   });
-  return { ok: true, id: created.id, title: cleanTitle, rule: cleanRule };
+  return { ok: true, id: created.id, title: cleanTitle, category, rule: cleanRule };
+}
+
+export async function saveBrandKitVisualAsset(params: {
+  name: string;
+  description: string;
+  buffer: Buffer;
+  mimeType: string;
+}) {
+  if (params.buffer.length > 2.2 * 1024 * 1024) {
+    return { ok: false, error: 'La imagen de referencia supera 2.2 MB. Comprímela un poco antes de guardarla en el Brand Kit.' };
+  }
+  let folder = await prisma.mediaFolder.findFirst({ where: { name: 'Apollo Brand Kit' } });
+  if (!folder) {
+    folder = await prisma.mediaFolder.create({
+      data: { name: 'Apollo Brand Kit', color: '#FF002C', isSystem: true, tenantId: COPPER_GIANT_TENANT_ID },
+    });
+  }
+  const cleanName = String(params.name || 'Referencia Visual').trim().slice(0, 80);
+  const dataUrl = `data:${params.mimeType || 'image/png'};base64,${params.buffer.toString('base64')}`;
+  const created = await prisma.mediaFile.create({
+    data: {
+      tenantId: COPPER_GIANT_TENANT_ID,
+      folderId: folder.id,
+      name: cleanName,
+      originalName: cleanName,
+      url: dataUrl,
+      mimeType: params.mimeType || 'image/png',
+      size: params.buffer.length,
+      aiCategory: 'Brand Visual Ref',
+      aiSummary: String(params.description || cleanName).slice(0, 500),
+    },
+  });
+  return { ok: true, id: created.id, name: cleanName, bytes: params.buffer.length };
+}
+
+export async function findBrandKitVisualAsset(query: string): Promise<{ name: string; buffer: Buffer; mimeType: string } | null> {
+  try {
+    const folder = await prisma.mediaFolder.findFirst({ where: { name: 'Apollo Brand Kit' } });
+    if (!folder) return null;
+    const q = String(query || '').trim();
+    const asset = await prisma.mediaFile.findFirst({
+      where: {
+        folderId: folder.id,
+        aiCategory: 'Brand Visual Ref',
+        ...(q ? { OR: [{ originalName: { contains: q } }, { aiSummary: { contains: q } }] } : {}),
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (!asset?.url?.startsWith('data:')) return null;
+    const m = asset.url.match(/^data:([^;]+);base64,(.+)$/);
+    if (!m) return null;
+    return { name: asset.originalName || asset.name, mimeType: m[1], buffer: Buffer.from(m[2], 'base64') };
+  } catch {
+    return null;
+  }
 }
 
 async function saveApolloMediaRecord(filename: string, mimeType: string, size: number, summary: string) {
@@ -108,6 +173,9 @@ export async function generateOrEditImageNanoBanana(params: {
   inputMimeType?: string;
   applyBrandStyle?: boolean;
   includeLogo?: boolean;
+  referenceName?: string;
+  formatPreset?: string;
+  variantsCount?: number;
   channel: string;
   threadTs?: string;
   requester: string;
@@ -116,89 +184,107 @@ export async function generateOrEditImageNanoBanana(params: {
   if (!apiKey) return { ok: false, error: 'GEMINI_API_KEY no configurada.' };
 
   const customRules = params.applyBrandStyle !== false ? await getBrandKitCustomRules() : [];
+  const preset = params.formatPreset ? FORMAT_PRESETS[String(params.formatPreset).toLowerCase()] : undefined;
+  const presetLine = preset ? `\nFormat & Framing: ${preset.framingHint}` : '';
   const brandPrefix =
     params.applyBrandStyle !== false
-      ? `${COPPER_GIANT_BRAND_KIT.styleDirective}${customRules.length ? `\nExtra brand rules: ${customRules.join(' | ')}` : ''}\n\nRequest: `
-      : '';
+      ? `${COPPER_GIANT_BRAND_KIT.styleDirective}${presetLine}${customRules.length ? `\nExtra brand rules & negatives: ${customRules.join(' | ')}` : ''}\n\nRequest: `
+      : presetLine ? `${presetLine}\n\nRequest: ` : '';
 
+  const refAsset = params.referenceName ? await findBrandKitVisualAsset(params.referenceName) : null;
   const models = ['gemini-nano-banana-3', 'gemini-3-pro-image', 'gemini-2.5-flash-image'];
-  const parts: any[] = [{ text: `${brandPrefix}${params.prompt}` }];
-  if (params.inputImageBuffer) {
-    parts.push({
-      inlineData: {
-        mimeType: params.inputMimeType || 'image/png',
-        data: params.inputImageBuffer.toString('base64'),
-      },
-    });
-  } else if (params.includeLogo) {
-    try {
-      const logoRes = await fetch(COPPER_GIANT_BRAND_KIT.logos.iconPng);
-      if (logoRes.ok) {
-        const logoBuf = Buffer.from(await logoRes.arrayBuffer());
-        parts.push({ inlineData: { mimeType: 'image/png', data: logoBuf.toString('base64') } });
-      }
-    } catch {}
-  }
+  const totalVariants = Math.min(3, Math.max(1, Number(params.variantsCount || 1)));
+  const generatedResults: any[] = [];
 
-  let lastError = '';
-  for (const model of models) {
-    try {
-      const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ role: 'user', parts }],
-            generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
-          }),
-        }
-      );
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        lastError = `${model} (${res.status}): ${data?.error?.message || 'error'}`;
-        continue;
-      }
-
-      const respParts: any[] = data?.candidates?.[0]?.content?.parts || [];
-      const imgPart = respParts.find((p) => p?.inlineData?.data);
-      const textNote = respParts.filter((p) => p?.text).map((p) => p.text).join('\n').trim();
-
-      if (!imgPart?.inlineData?.data) {
-        lastError = `${model}: no devolvió imagen (${textNote.slice(0, 120) || 'sin datos'})`;
-        continue;
-      }
-
-      const mime = String(imgPart.inlineData.mimeType || 'image/png');
-      const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png';
-      const filename = `Apollo_${new Date().toISOString().slice(0, 10)}_${Date.now().toString().slice(-5)}.${ext}`;
-      const buf = Buffer.from(imgPart.inlineData.data, 'base64');
-
-      const up = await uploadSlackFile({
-        channel: params.channel,
-        threadTs: params.threadTs,
-        filename,
-        contentBuffer: buf,
-        title: filename,
-        initialComment: `🎨 Imagen generada por *☀️ Apollo* (${model}) para *${params.requester}*.`,
+  for (let v = 1; v <= totalVariants; v++) {
+    const variantSuffix = totalVariants > 1 ? ` (Creative Variation ${v} of ${totalVariants} — keep core brand identity but explore distinct composition/lighting)` : '';
+    const parts: any[] = [{ text: `${brandPrefix}${params.prompt}${variantSuffix}` }];
+    if (params.inputImageBuffer) {
+      parts.push({
+        inlineData: {
+          mimeType: params.inputMimeType || 'image/png',
+          data: params.inputImageBuffer.toString('base64'),
+        },
       });
+    } else if (refAsset) {
+      parts.push({
+        inlineData: { mimeType: refAsset.mimeType, data: refAsset.buffer.toString('base64') },
+      });
+    } else if (params.includeLogo) {
+      try {
+        const logoRes = await fetch(COPPER_GIANT_BRAND_KIT.logos.iconPng);
+        if (logoRes.ok) {
+          const logoBuf = Buffer.from(await logoRes.arrayBuffer());
+          parts.push({ inlineData: { mimeType: 'image/png', data: logoBuf.toString('base64') } });
+        }
+      } catch {}
+    }
 
-      await saveApolloMediaRecord(filename, mime, buf.length, params.prompt);
+    let lastError = '';
+    let variantDone = false;
+    for (const model of models) {
+      try {
+        const res = await fetch(
+          `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`,
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              contents: [{ role: 'user', parts }],
+              generationConfig: { responseModalities: ['TEXT', 'IMAGE'] },
+            }),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          lastError = `${model} (${res.status}): ${data?.error?.message || 'error'}`;
+          continue;
+        }
 
-      return {
-        ok: up.ok,
-        modelUsed: model,
-        filename,
-        bytes: buf.length,
-        note: textNote || undefined,
-        uploadError: up.error,
-      };
-    } catch (e: any) {
-      lastError = `${model}: ${e?.message}`;
+        const respParts: any[] = data?.candidates?.[0]?.content?.parts || [];
+        const imgPart = respParts.find((p) => p?.inlineData?.data);
+        const textNote = respParts.filter((p) => p?.text).map((p) => p.text).join('\n').trim();
+
+        if (!imgPart?.inlineData?.data) {
+          lastError = `${model}: no devolvió imagen (${textNote.slice(0, 120) || 'sin datos'})`;
+          continue;
+        }
+
+        const mime = String(imgPart.inlineData.mimeType || 'image/png');
+        const ext = mime.includes('jpeg') || mime.includes('jpg') ? 'jpg' : mime.includes('webp') ? 'webp' : 'png';
+        const filename = `Apollo_${new Date().toISOString().slice(0, 10)}_${Date.now().toString().slice(-5)}_v${v}.${ext}`;
+        const buf = Buffer.from(imgPart.inlineData.data, 'base64');
+
+        const up = await uploadSlackFile({
+          channel: params.channel,
+          threadTs: params.threadTs,
+          filename,
+          contentBuffer: buf,
+          title: filename,
+          initialComment: `🎨 ${totalVariants > 1 ? `Variante ${v}/${totalVariants}` : 'Imagen'} generada por *☀️ Apollo* (${model}${preset ? ` · ${preset.label}` : ''}) para *${params.requester}*.`,
+        });
+
+        await saveApolloMediaRecord(filename, mime, buf.length, params.prompt);
+        generatedResults.push({ ok: up.ok, variant: v, modelUsed: model, filename, bytes: buf.length, note: textNote || undefined });
+        variantDone = true;
+        break;
+      } catch (e: any) {
+        lastError = `${model}: ${e?.message}`;
+      }
+    }
+    if (!variantDone) {
+      generatedResults.push({ ok: false, variant: v, error: lastError });
     }
   }
 
-  return { ok: false, error: `No se pudo generar la imagen: ${lastError}` };
+  const anyOk = generatedResults.some((r) => r.ok);
+  return {
+    ok: anyOk,
+    variantsGenerated: generatedResults.filter((r) => r.ok).length,
+    presetUsed: preset?.label || null,
+    referenceUsed: refAsset?.name || null,
+    results: generatedResults,
+  };
 }
 
 /** Genera video con Veo (usa VEO_API_KEY o GEMINI_API_KEY) y lo sube al hilo de Slack */
