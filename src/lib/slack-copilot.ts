@@ -42,6 +42,7 @@ import {
   syncBrevoBouncesToCrm,
   undoLastCrmBatchAction,
 } from '@/lib/slack-skills';
+import { generateOrEditImageNanoBanana, generateVideoWithVeo } from '@/lib/apollo-studio';
 
 const OLYMPIC_AGENTS = {
   ZEUS: { name: 'Zeus · Dirección Estratégica', iconEmoji: ':zap:', tag: '⚡ Zeus' },
@@ -61,15 +62,21 @@ const OLYMPIC_AGENTS = {
 
 type AgentKey = keyof typeof OLYMPIC_AGENTS;
 
-function resolveInterveningAgents(rawText: string, calledTools: string[], forceZeus = false): { primary: typeof OLYMPIC_AGENTS[AgentKey]; summary: string } {
+function resolveInterveningAgents(rawText: string, calledTools: string[], forceZeus = false, forceApollo = false): { primary: typeof OLYMPIC_AGENTS[AgentKey]; summary: string } {
   const keys = new Set<AgentKey>();
   const lower = rawText.toLowerCase();
 
   if (forceZeus) {
     keys.add('ZEUS');
   }
+  if (forceApollo) {
+    keys.add('APOLLO');
+  }
 
   for (const t of calledTools) {
+    if (['generate_or_edit_image', 'generate_video_veo'].includes(t)) {
+      keys.add('APOLLO');
+    }
     if (['save_zeus_doctrine', 'archive_zeus_doctrine', 'list_zeus_doctrines', 'review_agent_activity', 'audit_ecosystem_consistency', 'get_agent_alignment_score', 'request_zeus_approval', 'generate_ceo_qa_simulator', 'draft_as_ian_double'].includes(t)) {
       keys.add('ZEUS');
     }
@@ -730,6 +737,7 @@ export async function handleSlackMessageEvent(event: {
   const isSeoChannel = String(event.channel || '') === SLACK_CHANNELS.seo();
   const isMusicChannel = String(event.channel || '') === SLACK_CHANNELS.music();
   const isZeusChannel = String(event.channel || '') === SLACK_CHANNELS.zeus();
+  const isApolloChannel = [SLACK_CHANNELS.apolloImages(), SLACK_CHANNELS.apolloVideo()].includes(String(event.channel || ''));
   const isOperationalChannel = [
     SLACK_CHANNELS.irReleases(),
     SLACK_CHANNELS.roadshows(),
@@ -737,6 +745,8 @@ export async function handleSlackMessageEvent(event: {
     SLACK_CHANNELS.directory(),
     SLACK_CHANNELS.alerts(),
     SLACK_CHANNELS.zeus(),
+    SLACK_CHANNELS.apolloImages(),
+    SLACK_CHANNELS.apolloVideo(),
   ].includes(String(event.channel || ''));
   const threadTs = event.thread_ts || event.ts;
 
@@ -769,7 +779,7 @@ export async function handleSlackMessageEvent(event: {
   if (!isMention && !isDirectMsg && !isTeamChannel && !isSeoChannel && !isOperationalChannel) return;
 
   // 1. Standalone business-card OCR or standalone voice-note transcription (no custom prompt, or explicit card scan request)
-  if (hasDirectFiles) {
+  if (hasDirectFiles && !isApolloChannel) {
     const wantsCardScan = /\b(tarjeta|card|escanea|escanear|ocr)\b/i.test(rawText);
     const allImagesOrAudio = activeFiles.every((f) => {
       const m = String(f.mimetype || '').toLowerCase();
@@ -1336,6 +1346,31 @@ export async function handleSlackMessageEvent(event: {
             description: 'Devuelve estadísticas de uso de los agentes y herramientas en los últimos 7 días.',
             parameters: { type: SchemaType.OBJECT, properties: { days: { type: SchemaType.NUMBER } } },
           },
+          {
+            name: 'generate_or_edit_image',
+            description: 'Genera una imagen nueva o edita una imagen adjunta en el mensaje/hilo usando Nano Banana 3 (gemini-nano-banana-3) y la sube directo a Slack.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                prompt: { type: SchemaType.STRING, description: 'Descripción detallada en inglés o español de la imagen a generar o de la edición a aplicar.' },
+                useAttachedImage: { type: SchemaType.BOOLEAN, description: 'True si debe editar la imagen adjunta en el mensaje o hilo.' },
+              },
+              required: ['prompt'],
+            },
+          },
+          {
+            name: 'generate_video_veo',
+            description: 'Genera un clip de video (o anima una imagen adjunta) usando Veo y lo sube directo a Slack.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                prompt: { type: SchemaType.STRING, description: 'Descripción de la escena/movimiento del video.' },
+                aspectRatio: { type: SchemaType.STRING, description: '"16:9" o "9:16" (default "16:9").' },
+                useAttachedImage: { type: SchemaType.BOOLEAN },
+              },
+              required: ['prompt'],
+            },
+          },
         ],
       },
     ];
@@ -1371,6 +1406,7 @@ REGLAS:
    • En #crm-leads / #directorio-ir: ejecuta fusión de duplicados (\`merge_duplicate_contacts\`), cambios de etapa en lote CRM+GHL (\`batch_update_contacts_stage\`), notas, tareas y exportaciones CSV.
    • En #alertas-argus: diagnostica URLs en vivo (\`inspect_live_url\`), revisa código en GitHub y reinicia/redespliega servicios (\`trigger_easypanel_deploy\`) cuando se autorice.
    • En #roadshows-y-agenda: gestiona eventos y reuniones (\`create_or_update_roadshow\`), minutas (\`generate_meeting_minutes\`) y envía follow-ups con el Deck vía Brevo (\`send_followup_email\`).
+   • En #apollo-imagenes y #apollo-video (☀️ Apollo): usa \`generate_or_edit_image\` (Nano Banana 3) para crear o editar imágenes adjuntas y \`generate_video_veo\` (Veo) para generar videos, subiendo el resultado directo al hilo de Slack.
 10. IMPORTANTE DE FORMATO, CONTEXTO Y ESTILO EJECUTIVO:
    • Formato Slack: negritas con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), viñetas con •.
    • NUNCA menciones nombres técnicos internos de herramientas en tu respuesta al usuario; habla en lenguaje natural.
@@ -2539,6 +2575,45 @@ REGLAS:
           resultData = await searchExternalMentions();
         } else if (call.name === 'get_agent_usage_stats') {
           resultData = await getAgentUsageStats(Number(args.days || 7));
+        } else if (call.name === 'generate_or_edit_image') {
+          let inputBuf: Buffer | undefined;
+          let inputMime: string | undefined;
+          const imgFile = activeFiles.find((f) => String(f.mimetype || '').startsWith('image/') || /\.(png|jpg|jpeg|webp)$/i.test(String(f.name || '')));
+          if ((args.useAttachedImage !== false) && imgFile?.url_private_download) {
+            const dl = await downloadSlackFile(imgFile.url_private_download);
+            if (dl) {
+              inputBuf = dl;
+              inputMime = String(imgFile.mimetype || 'image/png');
+            }
+          }
+          resultData = await generateOrEditImageNanoBanana({
+            prompt: String(args.prompt || ''),
+            inputImageBuffer: inputBuf,
+            inputMimeType: inputMime,
+            channel: event.channel,
+            threadTs,
+            requester: userInfo.name,
+          });
+        } else if (call.name === 'generate_video_veo') {
+          let inputBuf: Buffer | undefined;
+          let inputMime: string | undefined;
+          const imgFile = activeFiles.find((f) => String(f.mimetype || '').startsWith('image/') || /\.(png|jpg|jpeg|webp)$/i.test(String(f.name || '')));
+          if (args.useAttachedImage && imgFile?.url_private_download) {
+            const dl = await downloadSlackFile(imgFile.url_private_download);
+            if (dl) {
+              inputBuf = dl;
+              inputMime = String(imgFile.mimetype || 'image/png');
+            }
+          }
+          resultData = await generateVideoWithVeo({
+            prompt: String(args.prompt || ''),
+            inputImageBuffer: inputBuf,
+            inputMimeType: inputMime,
+            aspectRatio: args.aspectRatio ? String(args.aspectRatio) : '16:9',
+            channel: event.channel,
+            threadTs,
+            requester: userInfo.name,
+          });
         }
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
@@ -2546,7 +2621,7 @@ REGLAS:
       response = await sendWithAiFallback(toolResponses.join('\n\n'));
     }
 
-    const { primary, summary } = resolveInterveningAgents(rawText, calledTools, isZeusChannel);
+    const { primary, summary } = resolveInterveningAgents(rawText, calledTools, isZeusChannel, isApolloChannel);
     let rawReplyText = response.response.text()?.trim() || '';
     if (!rawReplyText && calledTools.length > 0) {
       const summaryRes = await sendWithAiFallback('Resume brevemente en español y formato Slack el resultado exacto de las herramientas que acabas de ejecutar.').catch(() => null);

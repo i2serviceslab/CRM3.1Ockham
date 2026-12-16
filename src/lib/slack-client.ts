@@ -14,6 +14,8 @@ export const SLACK_CHANNELS = {
   roadshows: () => process.env.SLACK_ROADSHOWS_CHANNEL_ID || 'C0CSQD29BDH', // #roadshows-y-agenda
   directory: () => process.env.SLACK_DIRECTORY_CHANNEL_ID || 'C0CRZ9PBNB1', // #directorio-ir
   zeus: () => process.env.SLACK_ZEUS_CHANNEL_ID || 'C0CTRDURXBJ',          // #zeus-ian-doctrina (privado)
+  apolloImages: () => process.env.SLACK_APOLLO_IMAGES_CHANNEL_ID || 'C0CT9U27NR0', // #apollo-imagenes
+  apolloVideo: () => process.env.SLACK_APOLLO_VIDEO_CHANNEL_ID || 'C0CT3SZ52CB',   // #apollo-video
 };
 
 export function isSlackConfigured(): boolean {
