@@ -811,11 +811,9 @@ export async function handleSlackMessageEvent(event: {
 
   const factsBlock = await getCopperFactsPromptBlock();
   const zeusDoctrineBlock = await getActiveZeusDoctrinesBlock();
-  const model = genAI.getGenerativeModel({
-    model: 'gemini-2.5-flash',
-    tools: [
-      {
-        functionDeclarations: [
+  const copilotTools: any = [
+    {
+      functionDeclarations: [
           {
             name: 'search_contacts',
             description: 'Busca contactos/inversores en el CRM por nombre, empresa o email y devuelve su perfil, etapa, score y notas recientes (útil para briefs pre-reunión o redactar follow-ups).',
@@ -1340,8 +1338,8 @@ export async function handleSlackMessageEvent(event: {
           },
         ],
       },
-    ],
-  });
+    ];
+  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash', tools: copilotTools });
 
 const zeusChannelPrompt = isZeusChannel
     ? `\nMODO ESPECIAL CANAL PRIVADO #zeus-ian-doctrina (SOLO IAN HARRIS + CARVAJAL + ZEUS):
@@ -1431,12 +1429,31 @@ REGLAS:
       chatHistory.push({ role: 'model', parts: [{ text: 'Continuemos.' }] });
     }
 
-    const chat = model.startChat({ history: chatHistory });
+    let chat = model.startChat({ history: chatHistory });
+    const isTransientAiError = (e: any) => /503|429|unavailable|high demand|overloaded|quota/i.test(String(e?.message || ''));
+    const sendWithAiFallback = async (input: any) => {
+      try {
+        return await chat.sendMessage(input);
+      } catch (e1: any) {
+        if (!isTransientAiError(e1)) throw e1;
+        await new Promise((r) => setTimeout(r, 1200));
+        try {
+          return await chat.sendMessage(input);
+        } catch (e2: any) {
+          if (!isTransientAiError(e2)) throw e2;
+          const fallbackModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash', tools: copilotTools });
+          const currentHist = await chat.getHistory().catch(() => chatHistory);
+          chat = fallbackModel.startChat({ history: currentHist });
+          return await chat.sendMessage(input);
+        }
+      }
+    };
+
     const messageInput: any =
       multimodalParts.length > 0
         ? [{ text: effectivePrompt }, ...multimodalParts]
         : effectivePrompt;
-    let response = await chat.sendMessage(messageInput);
+    let response = await sendWithAiFallback(messageInput);
     const calledTools: string[] = [];
 
     for (let i = 0; i < 8; i++) {
@@ -2526,7 +2543,7 @@ REGLAS:
 
         toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
       }
-      response = await chat.sendMessage(toolResponses.join('\n\n'));
+      response = await sendWithAiFallback(toolResponses.join('\n\n'));
     }
 
     const { primary, summary } = resolveInterveningAgents(rawText, calledTools, isZeusChannel);
@@ -2549,7 +2566,10 @@ REGLAS:
       await removeSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'hourglass_flowing_sand' }).catch(() => {});
       await addSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'warning' }).catch(() => {});
     }
-    await postSlackMessage({ channel: event.channel, threadTs, text: `⚠️ Error procesando solicitud: ${err?.message}` });
+    const friendlyErr = /503|429|unavailable|high demand|overloaded/i.test(String(err?.message || ''))
+      ? '⏳ El motor de IA está con un pico de demanda temporal. Por favor reintenta en unos segundos.'
+      : `⚠️ No pude completar la solicitud en este momento (${String(err?.message || 'error interno').replace(/https?:\/\/\S+/g, '').slice(0, 120)}).`;
+    await postSlackMessage({ channel: event.channel, threadTs, text: friendlyErr });
   }
 }
 
