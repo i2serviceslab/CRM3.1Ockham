@@ -16,6 +16,7 @@ export const SLACK_CHANNELS = {
   zeus: () => process.env.SLACK_ZEUS_CHANNEL_ID || 'C0CTRDURXBJ',          // #zeus-ian-doctrina (privado)
   apolloImages: () => process.env.SLACK_APOLLO_IMAGES_CHANNEL_ID || 'C0CT9U27NR0', // #apollo-imagenes
   apolloVideo: () => process.env.SLACK_APOLLO_VIDEO_CHANNEL_ID || 'C0CT3SZ52CB',   // #apollo-video
+  mailing: () => process.env.SLACK_MAILING_CHANNEL_ID || 'C0CTF1CF77V',           // #mailing-blast-brevo
 };
 
 export function isSlackConfigured(): boolean {

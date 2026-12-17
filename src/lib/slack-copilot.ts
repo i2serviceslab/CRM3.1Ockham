@@ -51,6 +51,12 @@ import {
   saveBrandKitRule,
   saveBrandKitVisualAsset,
 } from '@/lib/apollo-studio';
+import {
+  createBrevoMailingCampaign,
+  listBrevoCampaigns,
+  scheduleOrUpdateBrevoCampaign,
+  sendBrevoTestEmail,
+} from '@/lib/brevo-mailing';
 
 const OLYMPIC_AGENTS = {
   ZEUS: { name: 'Zeus · Dirección Estratégica', iconEmoji: ':zap:', tag: '⚡ Zeus' },
@@ -118,7 +124,7 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
     if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'create_or_update_roadshow', 'schedule_dm_reminder'].includes(t)) {
       keys.add('CHRONOS');
     }
-    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement', 'import_leads_from_slack_file', 'list_contacts_by_platform', 'batch_send_email', 'cross_check_contact_ecosystem'].includes(t)) {
+    if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement', 'import_leads_from_slack_file', 'list_contacts_by_platform', 'batch_send_email', 'cross_check_contact_ecosystem', 'create_brevo_mailing_campaign', 'schedule_or_update_brevo_campaign', 'list_brevo_campaigns', 'send_brevo_test_email'].includes(t)) {
       keys.add('PLUTUS');
     }
     if (['import_leads_from_slack_file', 'list_contacts_by_platform', 'undo_last_crm_batch', 'cross_check_contact_ecosystem'].includes(t)) {
@@ -168,7 +174,7 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
 function formatForSlackMrkdwn(text: string): string {
   // #3 Filter accidental internal tool names before posting to Slack
   const cleaned = text.replace(
-    /`?\b(search_contacts|create_or_update_contact|get_crm_and_ghl_summary|find_duplicates|create_task|create_social_draft|generate_ir_pdf_report|list_roadshows|get_live_market_report|send_corporate_presentation|get_web_intelligence_and_brevo|audit_seo_page|get_calendar_events|create_calendar_event|search_ghl_live|get_system_health|list_tasks|complete_task|add_contact_note|get_ceoca_and_mining_news|compare_mining_peers|export_contacts_csv|generate_meeting_minutes|schedule_dm_reminder|get_brevo_campaign_engagement|github_list_files|github_read_file|github_patch_file|trigger_easypanel_deploy|run_seo_radar_now|github_upload_slack_file|merge_duplicate_contacts|batch_update_contacts_stage|create_or_update_roadshow|send_followup_email|inspect_live_url|save_zeus_doctrine|archive_zeus_doctrine|list_zeus_doctrines|review_agent_activity|audit_ecosystem_consistency|get_agent_alignment_score|request_zeus_approval|generate_ceo_qa_simulator|get_filtered_peer_radar|draft_as_ian_double|import_leads_from_slack_file|list_contacts_by_platform|cross_check_contact_ecosystem|sync_brevo_bounces|batch_send_email|undo_last_crm_batch|check_market_volume_anomalies|search_external_mentions|get_agent_usage_stats)\b`?/g,
+    /`?\b(search_contacts|create_or_update_contact|get_crm_and_ghl_summary|find_duplicates|create_task|create_social_draft|generate_ir_pdf_report|list_roadshows|get_live_market_report|send_corporate_presentation|get_web_intelligence_and_brevo|audit_seo_page|get_calendar_events|create_calendar_event|search_ghl_live|get_system_health|list_tasks|complete_task|add_contact_note|get_ceoca_and_mining_news|compare_mining_peers|export_contacts_csv|generate_meeting_minutes|schedule_dm_reminder|get_brevo_campaign_engagement|github_list_files|github_read_file|github_patch_file|trigger_easypanel_deploy|run_seo_radar_now|github_upload_slack_file|merge_duplicate_contacts|batch_update_contacts_stage|create_or_update_roadshow|send_followup_email|inspect_live_url|save_zeus_doctrine|archive_zeus_doctrine|list_zeus_doctrines|review_agent_activity|audit_ecosystem_consistency|get_agent_alignment_score|request_zeus_approval|generate_ceo_qa_simulator|get_filtered_peer_radar|draft_as_ian_double|import_leads_from_slack_file|list_contacts_by_platform|cross_check_contact_ecosystem|sync_brevo_bounces|batch_send_email|undo_last_crm_batch|check_market_volume_anomalies|search_external_mentions|get_agent_usage_stats|create_brevo_mailing_campaign|schedule_or_update_brevo_campaign|list_brevo_campaigns|send_brevo_test_email)\b`?/g,
     'el sistema'
   );
   return cleaned
@@ -655,9 +661,11 @@ function parseSpreadsheetBuffer(buf: Buffer): {
 async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
   textBlocks: string[];
   multimodalParts: Array<{ inlineData: { mimeType: string; data: string } }>;
+  latestUploadedHtml: { name: string; content: string } | null;
 }> {
   const textBlocks: string[] = [];
   const multimodalParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
+  let latestUploadedHtml: { name: string; content: string } | null = null;
 
   for (const file of files) {
     const mime = String(file.mimetype || '').toLowerCase();
@@ -694,7 +702,11 @@ async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
       /\.(md|markdown|txt|csv|json|xml|yaml|yml|log|ts|js|py|html)$/i.test(lowerName);
 
     if (isTextLike) {
-      const content = buf.toString('utf8').slice(0, 60000);
+      const fullText = buf.toString('utf8');
+      if (/\.(html|htm)$/i.test(lowerName) || mime === 'text/html') {
+        latestUploadedHtml = { name, content: fullText };
+      }
+      const content = fullText.slice(0, 60000);
       textBlocks.push(`=== ARCHIVO ADJUNTO: ${name} (${mime || 'text/plain'}) ===\n${content}`);
       continue;
     }
@@ -726,7 +738,7 @@ async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
     }
   }
 
-  return { textBlocks, multimodalParts };
+  return { textBlocks, multimodalParts, latestUploadedHtml };
 }
 
 export async function handleSlackMessageEvent(event: {
@@ -745,6 +757,7 @@ export async function handleSlackMessageEvent(event: {
   const isSeoChannel = String(event.channel || '') === SLACK_CHANNELS.seo();
   const isMusicChannel = String(event.channel || '') === SLACK_CHANNELS.music();
   const isZeusChannel = String(event.channel || '') === SLACK_CHANNELS.zeus();
+  const isMailingChannel = String(event.channel || '') === SLACK_CHANNELS.mailing();
   const isApolloChannel = [SLACK_CHANNELS.apolloImages(), SLACK_CHANNELS.apolloVideo()].includes(String(event.channel || ''));
   const isOperationalChannel = [
     SLACK_CHANNELS.irReleases(),
@@ -755,6 +768,7 @@ export async function handleSlackMessageEvent(event: {
     SLACK_CHANNELS.zeus(),
     SLACK_CHANNELS.apolloImages(),
     SLACK_CHANNELS.apolloVideo(),
+    SLACK_CHANNELS.mailing(),
   ].includes(String(event.channel || ''));
   const threadTs = event.thread_ts || event.ts;
 
@@ -800,12 +814,14 @@ export async function handleSlackMessageEvent(event: {
     }
   }
 
-  const { textBlocks, multimodalParts } = hasFiles
+  const { textBlocks, multimodalParts, latestUploadedHtml } = hasFiles
     ? await extractSlackAttachmentsForGemini(activeFiles)
-    : { textBlocks: [], multimodalParts: [] };
+    : { textBlocks: [], multimodalParts: [], latestUploadedHtml: null };
 
   const defaultFilePrompt =
-    String(event.channel || '') === SLACK_CHANNELS.irReleases()
+    isMailingChannel
+      ? 'Acaban de subir este HTML en #mailing-blast-brevo. Envuélvelo automáticamente con el Header y Footer oficial de Copper Giant y crea la campaña en Brevo usando create_brevo_mailing_campaign (si no indicaron fecha/hora, créala en borrador y pregúntales explícitamente qué fecha y hora de Colombia desean para programarla, además de ofrecer enviar un correo de prueba primero).'
+      : String(event.channel || '') === SLACK_CHANNELS.irReleases()
       ? 'Acaban de subir este documento sin instrucciones en #ir-releases-y-deck. Léelo completo, extrae cifras clave (pozos, CuEq, MRE, fechas, citas) y propón qué actualizar en el SSOT y en coppergiant.com (news.html, investors.html, llms.txt), esperando confirmación para aplicar y desplegar.'
       : isZeusChannel
         ? 'Acaban de subir este documento/MD de MIO o nota sin instrucciones en #zeus-ian-doctrina. Léelo completo, extrae las reglas/criterios clave de Ian Harris y propón guardarlas como doctrina oficial con save_zeus_doctrine.'
@@ -1420,6 +1436,56 @@ export async function handleSlackMessageEvent(event: {
               required: ['name'],
             },
           },
+          {
+            name: 'create_brevo_mailing_campaign',
+            description: 'Crea una campaña de mailing masivo en Brevo (Lista #3 Copper Giant) usando automáticamente el HTML adjunto en Slack envuelto con el Header y Footer oficial de Copper Giant. Si no se pasa scheduledAtColombia, la deja en borrador (draft) para preguntar fecha y hora.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                subject: { type: SchemaType.STRING, description: 'Asunto del correo (opcional: si no se pasa, se infiere del <h1> o <title> del HTML).' },
+                name: { type: SchemaType.STRING, description: 'Nombre interno de la campaña en Brevo (opcional).' },
+                scheduledAtColombia: { type: SchemaType.STRING, description: 'Fecha y hora en Colombia (-05:00) para programar de una vez (ej. "2026-12-17 15:00" o "mañana 8:00 am"). Omitir si el usuario no indicó fecha/hora aún.' },
+                htmlContent: { type: SchemaType.STRING, description: 'Opcional si ya hay un .html adjunto en el mensaje/hilo.' },
+              },
+            },
+          },
+          {
+            name: 'schedule_or_update_brevo_campaign',
+            description: 'Programa, reprograma, pausa o actualiza el asunto/HTML de una campaña existente en Brevo por su ID.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                campaignId: { type: SchemaType.NUMBER, description: 'ID numérico de la campaña en Brevo.' },
+                scheduledAtColombia: { type: SchemaType.STRING, description: 'Nueva fecha/hora en Colombia (-05:00), ej. "2026-12-18 08:30" o "mañana 8:00 am".' },
+                subject: { type: SchemaType.STRING, description: 'Nuevo asunto (opcional).' },
+                status: { type: SchemaType.STRING, description: '"queued" para activar/programar o "suspended" para pausar.' },
+                useAttachedHtml: { type: SchemaType.BOOLEAN, description: 'Si true, reemplaza el HTML de la campaña con el .html adjunto envuelto en Header/Footer oficial.' },
+              },
+              required: ['campaignId'],
+            },
+          },
+          {
+            name: 'list_brevo_campaigns',
+            description: 'Lista las campañas recientes en Brevo con su ID, asunto, estado (draft/queued/sent) y fecha programada.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                limit: { type: SchemaType.NUMBER, description: 'Cantidad máxima de campañas (default 8).' },
+              },
+            },
+          },
+          {
+            name: 'send_brevo_test_email',
+            description: 'Envía un correo de prueba de una campaña de Brevo a uno o más correos antes de programar el envío masivo.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                campaignId: { type: SchemaType.NUMBER },
+                emails: { type: SchemaType.ARRAY, items: { type: SchemaType.STRING } },
+              },
+              required: ['campaignId', 'emails'],
+            },
+          },
         ],
       },
     ];
@@ -1456,6 +1522,7 @@ REGLAS:
    • En #alertas-argus: diagnostica URLs en vivo (\`inspect_live_url\`), revisa código en GitHub y reinicia/redespliega servicios (\`trigger_easypanel_deploy\`) cuando se autorice.
    • En #roadshows-y-agenda: gestiona eventos y reuniones (\`create_or_update_roadshow\`), minutas (\`generate_meeting_minutes\`) y envía follow-ups con el Deck vía Brevo (\`send_followup_email\`).
    • En #apollo-imagenes y #apollo-video (☀️ Apollo): usa \`generate_or_edit_image\` (Nano Banana 3) para crear o editar imágenes adjuntas y \`generate_video_veo\` (Veo) para generar videos, subiendo el resultado directo al hilo de Slack.
+   • En #mailing-blast-brevo (💎 Plutus): cuando suban un archivo \`.html\`, usa \`create_brevo_mailing_campaign\` inmediatamente (envuelve el HTML con el Header y Footer oficial de Copper Giant y crea la campaña en Brevo para la Lista #3 \`Copper Giant\`). Si el usuario no especificó fecha y hora, créala en borrador, confirma el ID + asunto + que ya tiene el header/footer oficial, y pregúntale qué fecha y hora (hora Colombia) quiere programarla (y si desea enviar un correo de prueba primero). Cuando responda en el hilo con la fecha/hora, usa \`schedule_or_update_brevo_campaign\` para dejarla \`queued\`.
 10. IMPORTANTE DE FORMATO, CONTEXTO Y ESTILO EJECUTIVO:
    • Formato Slack: negritas con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), viñetas con •.
    • NUNCA menciones nombres técnicos internos de herramientas en tu respuesta al usuario; habla en lenguaje natural.
@@ -2019,6 +2086,34 @@ REGLAS:
               })),
             };
           }
+        } else if (call.name === 'create_brevo_mailing_campaign') {
+          const rawHtml = String(args.htmlContent || latestUploadedHtml?.content || '').trim();
+          if (!rawHtml) {
+            resultData = { error: 'No encontré ningún archivo .html adjunto en el mensaje ni en el hilo.' };
+          } else {
+            resultData = await createBrevoMailingCampaign({
+              rawHtml,
+              subject: args.subject ? String(args.subject) : undefined,
+              name: args.name ? String(args.name) : undefined,
+              scheduledAtColombia: args.scheduledAtColombia ? String(args.scheduledAtColombia) : undefined,
+            });
+          }
+        } else if (call.name === 'schedule_or_update_brevo_campaign') {
+          const useHtml = Boolean(args.useAttachedHtml) && latestUploadedHtml?.content;
+          resultData = await scheduleOrUpdateBrevoCampaign({
+            campaignId: Number(args.campaignId),
+            scheduledAtColombia: args.scheduledAtColombia ? String(args.scheduledAtColombia) : undefined,
+            subject: args.subject ? String(args.subject) : undefined,
+            rawHtml: useHtml ? latestUploadedHtml!.content : undefined,
+            status: args.status === 'queued' || args.status === 'suspended' ? args.status : undefined,
+          });
+        } else if (call.name === 'list_brevo_campaigns') {
+          resultData = { campaigns: await listBrevoCampaigns(args.limit ? Number(args.limit) : 8) };
+        } else if (call.name === 'send_brevo_test_email') {
+          const emails = Array.isArray(args.emails) ? args.emails.map(String).filter(Boolean) : [];
+          resultData = emails.length
+            ? await sendBrevoTestEmail(Number(args.campaignId), emails)
+            : { error: 'Debes indicar al menos un email de destino para la prueba.' };
         } else if (call.name === 'github_list_files') {
           resultData = await githubListFiles(String(args.repoKey || 'web'), String(args.dirPath || ''));
         } else if (call.name === 'github_read_file') {
