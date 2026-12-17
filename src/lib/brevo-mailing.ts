@@ -181,17 +181,17 @@ export function wrapWithCopperOfficialHeaderFooter(
 
           <!-- ===== OFFICIAL COPPER GIANT HEADER ===== -->
           <tr>
-            <td background="https://mcusercontent.com/40061becfca7aa7c373a83b2f/images/ae54abd8-69d2-99c4-31b5-73800811de9b.jpg" bgcolor="#000000" width="650" height="158" valign="middle" style="background-image: url('https://mcusercontent.com/40061becfca7aa7c373a83b2f/images/ae54abd8-69d2-99c4-31b5-73800811de9b.jpg'); background-size: cover; background-position: center; height: 158px; padding: 0;">
+            <td background="https://coppergiant.com/assets/email-header-bg.jpg" bgcolor="#000000" width="650" height="158" valign="middle" style="background-image: url('https://coppergiant.com/assets/email-header-bg.jpg'); background-size: cover; background-position: center; height: 158px; padding: 0;">
               <table border="0" cellpadding="0" cellspacing="0" width="100%" style="width: 100%; border-collapse: collapse;">
                 <tr>
                   <td align="left" valign="middle" style="padding-left: 30px; width: 444px;" class="logo-cell">
                     <a href="https://coppergiant.com/" target="_blank" style="text-decoration: none;">
-                      <img src="https://mcusercontent.com/40061becfca7aa7c373a83b2f/images/4bb72eae-3a45-0641-6767-ae11beebc208.png" alt="Copper Giant" width="415" height="71" class="logo-image" style="display: block; border: 0; outline: none; width: 415px; height: 71px; max-width: 100%;">
+                      <img src="https://coppergiant.com/assets/email-logo-copper-giant.png" alt="Copper Giant" width="415" height="71" border="0" class="logo-image" style="display: block; border: 0; outline: none; width: 415px; height: 71px; max-width: 100%;">
                     </a>
                   </td>
                   <td align="right" valign="middle" style="padding-right: 25px; width: 206px;" class="hide-mobile">
                     <a href="https://coppergiant.com/" target="_blank" style="text-decoration: none;">
-                      <img src="https://mcusercontent.com/40061becfca7aa7c373a83b2f/images/e6000ed3-1a89-99c8-0c1a-360e98cbe139.png" alt="Rise With Copper" width="107" height="29" style="display: block; border: 0; outline: none; width: 107px; height: 29px;">
+                      <img src="https://coppergiant.com/assets/email-rise-with-copper.png" alt="Rise With Copper" width="107" height="29" border="0" style="display: block; border: 0; outline: none; width: 107px; height: 29px;">
                     </a>
                   </td>
                 </tr>
