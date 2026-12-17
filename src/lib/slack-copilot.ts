@@ -1546,7 +1546,7 @@ REGLAS:
 5. Si piden enviar la presentación corporativa, usa \`send_corporate_presentation\`. Si piden exportar contactos en CSV, usa \`export_contacts_csv\`.
 6. Si piden recordar algo por DM, usa \`schedule_dm_reminder\`. Si piden quién abrió/hizo clic en Brevo, usa \`get_brevo_campaign_engagement\`.
 7. Si piden traducir textos EN <-> ES, aplica terminología técnica minera oficial NI 43-101 (porphyry, CuEq, indicated/inferred resources, drill hole).
-8. EJECUCIÓN REMOTA DE CÓDIGO Y DESPLIEGUE: Cuando un usuario con rol SUPER_ADMIN o ADMIN pida aplicar mejoras SEO, ON-page, GEO, llms.txt, schema JSON-LD, velocidad o corregir bugs en coppergiant.com (repoKey="web") o en el CRM (repoKey="crm"), SÍ puedes ejecutarlo directamente: primero lista/lee el archivo real con \`github_list_files\` y \`github_read_file\`, luego aplica el cambio con \`github_patch_file\` y dispara el despliegue con \`trigger_easypanel_deploy\`. NUNCA respondas que solo tienes herramientas de lectura ni inventes archivos que no hayas leído antes. IMPORTANTE DE RUTAS WEB: en \`Repowebcopper\`, la carpeta \`proposal/\` es la raíz pública de \`coppergiant.com\` (\`proposal/index.html\` -> \`/\`, \`proposal/investors.html\` -> \`/investors.html\`, \`proposal/news.html\` -> \`/news.html\`); NUNCA audites \`/proposal/\` porque dará 404.
+8. EJECUCIÓN REMOTA DE CÓDIGO Y DESPLIEGUE (CON ADVERTENCIA OBLIGATORIA): Cuando un usuario con rol SUPER_ADMIN o ADMIN pida aplicar mejoras SEO, ON-page, GEO, llms.txt, schema JSON-LD, velocidad o corregir bugs en coppergiant.com (repoKey="web") o en el CRM (repoKey="crm"), primero lee el archivo real con \`github_list_files\` / \`github_read_file\`. ANTES de modificar cualquier archivo o desplegar en producción, SIEMPRE muestra el cambio exacto propuesto y advierte al usuario: *"⚠️ Advertencia: esta acción es directa y real sobre el sitio web / servidor en vivo. ¿Estás completamente seguro de que quieres aplicarla?"*, esperando su confirmación explícita ("Sí, estoy seguro" / "Confirmo") antes de ejecutar el parche o despliegue. IMPORTANTE DE RUTAS WEB: en \`Repowebcopper\`, la carpeta \`proposal/\` es la raíz pública de \`coppergiant.com\` (\`proposal/index.html\` -> \`/\`, \`proposal/investors.html\` -> \`/investors.html\`, \`proposal/news.html\` -> \`/news.html\`); NUNCA audites \`/proposal/\` porque dará 404.
 9. CANALES OPERATIVOS DEDICADOS:
    • En #ir-releases-y-deck: si suben un PDF de News Release o Corporate Presentation, léelo, propón o aplica actualizaciones en \`Repowebcopper\` (\`news.html\`, \`investors.html\`, \`llms.txt\`, \`server.js\` / SSOT, o sube el PDF con \`github_upload_slack_file\`) y despliega la web con \`trigger_easypanel_deploy(target="web")\`.
    • En #crm-leads / #directorio-ir: ejecuta fusión de duplicados (\`merge_duplicate_contacts\`), cambios de etapa en lote CRM+GHL (\`batch_update_contacts_stage\`), notas, tareas y exportaciones CSV.
@@ -1647,6 +1647,16 @@ REGLAS:
       multimodalParts.length > 0
         ? [{ text: effectivePrompt }, ...multimodalParts]
         : effectivePrompt;
+    const hasProductionConfirmation =
+      /\b(estoy\s+completamente\s+segur[oa]|confirmo|confirmado|yes,?\s*i'?m\s+sure|confirm\s+deploy)\b/i.test(rawText) ||
+      (/\b(s[ií]|segur[oa]|adelante|hazlo|apl[ií]calo|procede|despliega|go\s+ahead|proceed)\b/i.test(rawText) &&
+        threadMessages.some((m) => m.isBot && /completamente\s+segur[oa]|directa[s]?\s+y\s+real|advertencia|producci[oó]n/i.test(m.text)));
+    const prodConfirmationWarning = {
+      ok: false,
+      requiresConfirmation: true,
+      warning:
+        '⚠️ ADVERTENCIA: Esta acción modifica directamente la web o el servidor en vivo (acciones reales e inmediatas). Muestra al usuario exactamente qué archivo/cambio vas a aplicar y pregúntale: "¿Estás completamente seguro de que quieres aplicarlo? (Responde \\"Sí, estoy seguro\\" o \\"Confirmo\\" para ejecutar)".',
+    };
     let response = await sendWithAiFallback(messageInput);
     const calledTools: string[] = [];
 
@@ -2168,6 +2178,8 @@ REGLAS:
         } else if (call.name === 'github_patch_file') {
           if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
             resultData = { ok: false, error: `Permiso denegado: tu rol actual (${role}) no puede modificar repositorios. Se requiere SUPER_ADMIN o ADMIN.` };
+          } else if (!hasProductionConfirmation) {
+            resultData = prodConfirmationWarning;
           } else {
             resultData = await githubPatchFile({
               repoKey: String(args.repoKey || 'web'),
@@ -2182,6 +2194,8 @@ REGLAS:
         } else if (call.name === 'trigger_easypanel_deploy') {
           if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
             resultData = { ok: false, error: `Permiso denegado: tu rol actual (${role}) no puede disparar deploys.` };
+          } else if (!hasProductionConfirmation) {
+            resultData = prodConfirmationWarning;
           } else {
             resultData = await triggerEasyPanelDeploy(String(args.target || 'web'));
             await auditSlackAction('REMOTE_DEPLOY_TRIGGER', `[${userInfo.name}] target=${args.target}`, resultData);
@@ -2194,6 +2208,8 @@ REGLAS:
         } else if (call.name === 'github_upload_slack_file') {
           if (role !== 'SUPER_ADMIN' && role !== 'ADMIN') {
             resultData = { ok: false, error: `Permiso denegado: tu rol (${role}) no puede subir archivos a GitHub.` };
+          } else if (!hasProductionConfirmation) {
+            resultData = prodConfirmationWarning;
           } else {
             const files = activeFiles;
             const wantedName = String(args.slackFileName || '').toLowerCase();
