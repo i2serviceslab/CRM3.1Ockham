@@ -35,11 +35,10 @@ import {
 } from '@/lib/slack-client';
 import {
   chooseGeminiModelForTurn,
-  formatThreadContextPromptBlock,
-  getSlackThreadContext,
   selectToolsForSlackTurn,
   updateSlackThreadContext,
 } from '@/lib/slack-intelligence';
+import { getHybridMemoryPromptBlock, recordTurnToHybridMemory } from '@/lib/honcho-memory';
 import {
   batchSendEmailWithSafety,
   checkMarketVolumeAnomalies,
@@ -853,8 +852,18 @@ export async function handleSlackMessageEvent(event: {
     return;
   }
 
-  const factsBlock = await getCopperFactsPromptBlock();
-  const zeusDoctrineBlock = await getActiveZeusDoctrinesBlock();
+  const [factsBlock, zeusDoctrineBlock, threadContextBlock] = await Promise.all([
+    getCopperFactsPromptBlock(),
+    getActiveZeusDoctrinesBlock(),
+    getHybridMemoryPromptBlock({
+      channel: event.channel,
+      threadTs,
+      slackUserId: event.user,
+      userName: userInfo.name,
+      userEmail: userInfo.email,
+      role,
+    }),
+  ]);
   const allDeclarations = [
           {
             name: 'search_contacts',
@@ -1511,7 +1520,6 @@ export async function handleSlackMessageEvent(event: {
     hasMultimodal: multimodalParts.length > 0,
   });
   const model = genAI.getGenerativeModel({ model: primaryModelName, tools: copilotTools });
-  const threadContextBlock = formatThreadContextPromptBlock(getSlackThreadContext(event.channel, threadTs));
 
 const zeusChannelPrompt = isZeusChannel
     ? `\nMODO ESPECIAL CANAL PRIVADO #zeus-ian-doctrina (SOLO IAN HARRIS + CARVAJAL + ZEUS):
@@ -2859,11 +2867,20 @@ REGLAS:
       response = await sendWithAiFallback(toolResponseParts);
     }
 
-    updateSlackThreadContext(event.channel, threadTs, {
-      activeFiles: activeFiles.map((f) => String(f.name || f.title || '')).filter(Boolean),
-      recentTools: calledTools,
-      lastSummary: (response.response.text()?.trim() || '').slice(0, 180),
-    });
+    const finalSummaryText = response.response.text()?.trim() || '';
+    recordTurnToHybridMemory({
+      channel: event.channel,
+      threadTs,
+      slackUserId: event.user,
+      userName: userInfo.name,
+      userText: rawText || defaultFilePrompt,
+      assistantText: finalSummaryText || 'Listo.',
+      threadPatch: {
+        activeFiles: activeFiles.map((f) => String(f.name || f.title || '')).filter(Boolean),
+        recentTools: calledTools,
+        lastSummary: finalSummaryText.slice(0, 180),
+      },
+    }).catch(() => {});
 
     const { primary, summary } = resolveInterveningAgents(rawText, calledTools, isZeusChannel, isApolloChannel);
     let rawReplyText = response.response.text()?.trim() || '';
