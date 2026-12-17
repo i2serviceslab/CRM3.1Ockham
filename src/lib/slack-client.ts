@@ -120,6 +120,36 @@ export async function postSlackMessage(params: {
   }
 }
 
+export async function updateSlackMessage(params: {
+  channel: string;
+  ts: string;
+  text: string;
+  blocks?: any[];
+}): Promise<{ ok: boolean; ts?: string; error?: string }> {
+  const token = process.env.SLACK_BOT_TOKEN;
+  if (!token) return { ok: false, error: 'SLACK_BOT_TOKEN not configured' };
+
+  try {
+    const res = await fetch(`${SLACK_API_BASE}/chat.update`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json; charset=utf-8',
+        Authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        channel: params.channel,
+        ts: params.ts,
+        text: params.text,
+        ...(params.blocks ? { blocks: params.blocks } : {}),
+      }),
+    });
+    const data = await res.json();
+    return { ok: Boolean(data?.ok), ts: data?.ts, error: data?.error };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'Slack chat.update failed' };
+  }
+}
+
 export async function addSlackReaction(params: {
   channel: string;
   timestamp: string;

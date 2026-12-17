@@ -30,8 +30,16 @@ import {
   postSlackMessage,
   removeSlackReaction,
   SLACK_CHANNELS,
+  updateSlackMessage,
   uploadSlackFile,
 } from '@/lib/slack-client';
+import {
+  chooseGeminiModelForTurn,
+  formatThreadContextPromptBlock,
+  getSlackThreadContext,
+  selectToolsForSlackTurn,
+  updateSlackThreadContext,
+} from '@/lib/slack-intelligence';
 import {
   batchSendEmailWithSafety,
   checkMarketVolumeAnomalies,
@@ -787,11 +795,7 @@ export async function handleSlackMessageEvent(event: {
   }
 
   const hasDirectFiles = Array.isArray(event.files) && event.files.length > 0;
-  const mentionsThreadFile =
-    !hasDirectFiles &&
-    Boolean(event.thread_ts) &&
-    /\b(archivo|excel|xlsx|csv|leads|lista|estos|esos|pdf|documento|sube|importa|env[ií]a|adjunt|variante|variantes|imagen|foto|banner|logo|encuadre|referencia|marca|brand|edita|cambia|misma|estilo)/i.test(rawText);
-  const threadFiles = mentionsThreadFile && event.thread_ts
+  const threadFiles = !hasDirectFiles && event.thread_ts
     ? await fetchSlackThreadFiles(event.channel, event.thread_ts)
     : [];
   const activeFiles = hasDirectFiles ? event.files! : threadFiles;
@@ -851,9 +855,7 @@ export async function handleSlackMessageEvent(event: {
 
   const factsBlock = await getCopperFactsPromptBlock();
   const zeusDoctrineBlock = await getActiveZeusDoctrinesBlock();
-  const copilotTools: any = [
-    {
-      functionDeclarations: [
+  const allDeclarations = [
           {
             name: 'search_contacts',
             description: 'Busca contactos/inversores en el CRM por nombre, empresa o email y devuelve su perfil, etapa, score y notas recientes (útil para briefs pre-reunión o redactar follow-ups).',
@@ -1492,10 +1494,24 @@ export async function handleSlackMessageEvent(event: {
               required: ['campaignId', 'emails'],
             },
           },
-        ],
-      },
-    ];
-  const model = genAI.getGenerativeModel({ model: 'gemini-2.5-flash', tools: copilotTools });
+        ];
+  const hasSpreadsheet = activeFiles.some((f) => /\.(xlsx|xls|ods|csv)$/i.test(String(f.name || '')));
+  const hasImageOrVideo = activeFiles.some((f) => /^(image|video)\//i.test(String(f.mimetype || '')) || /\.(png|jpg|jpeg|webp|mp4|mov)$/i.test(String(f.name || '')));
+  const filteredDeclarations = selectToolsForSlackTurn(allDeclarations, {
+    channel: event.channel,
+    text: rawText,
+    hasHtmlFile: Boolean(latestUploadedHtml),
+    hasImageOrVideo,
+    hasSpreadsheet,
+  });
+  const copilotTools: any = [{ functionDeclarations: filteredDeclarations }];
+  const primaryModelName = chooseGeminiModelForTurn({
+    channel: event.channel,
+    text: rawText,
+    hasMultimodal: multimodalParts.length > 0,
+  });
+  const model = genAI.getGenerativeModel({ model: primaryModelName, tools: copilotTools });
+  const threadContextBlock = formatThreadContextPromptBlock(getSlackThreadContext(event.channel, threadTs));
 
 const zeusChannelPrompt = isZeusChannel
     ? `\nMODO ESPECIAL CANAL PRIVADO #zeus-ian-doctrina (SOLO IAN HARRIS + CARVAJAL + ZEUS):
@@ -1511,6 +1527,7 @@ const zeusChannelPrompt = isZeusChannel
 Usuario actual: ${userInfo.name} (Rol CRM: ${role}).
 ${factsBlock}
 ${zeusDoctrineBlock}
+${threadContextBlock}
 ${zeusChannelPrompt}
 
 REGLAS:
@@ -1537,14 +1554,24 @@ REGLAS:
    • FICHA Y TABLAS (#4, #21): usa orden estandarizado para contactos (Nombre · Empresa · Email · Teléfono · Etapa · Origen · Última nota) y tablas/listas compactas para mercado (\`CGNT\` vs Pares).
    • HILO ACTIVO (#6): si el usuario sigue hablando en el hilo (*"mándale el deck"*, *"agrégale nota"*), asume el contacto/empresa principal tratado en el hilo.
    • VISTA PREVIA Y CIERRE (#5, #16): para correos importantes o en lote sin confirmación previa, muestra primero vista previa (\`Para / CC / Asunto / Cuerpo / Adjuntos\`) pidiendo confirmación o reacción ✅; cierra cada respuesta operativa con 1 siguiente paso accionable.
+   • AUTO-RECUPERACIÓN Y PLAN B: si una herramienta devuelve error (ej. \`target\` no encontrado al editar en GitHub, o fallo de API externa), NO te rindas ni te bloquees: lee el archivo primero, consulta la fuente alternativa (CRM/Brevo/GHL) o reintenta con otro enfoque antes de reportar bloqueo.
    • GUÍA CONTEXTUAL Y ERRORES (#28, #29): si preguntan *"¿qué puedo hacer aquí?"*, lista solo los 4-5 comandos útiles de este canal. Si falla una API externa, explica la causa en español simple y cómo reintentar.
    • ECOSISTEMA UNIFICADO: toda operación sobre leads impacta CRM interno + GoHighLevel + Brevo.`;
 
   let processingReactionAdded = false;
+  let progressMsgTs: string | undefined;
   try {
     if (event.ts && !String(event.ts).includes('_approved_')) {
       const r = await addSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'hourglass_flowing_sand' }).catch(() => ({ ok: false }));
       processingReactionAdded = Boolean(r?.ok);
+      if (!processingReactionAdded) {
+        const prog = await postSlackMessage({
+          channel: event.channel,
+          threadTs,
+          text: '⏳ _Procesando..._',
+        }).catch(() => ({ ok: false, ts: undefined }));
+        if (prog?.ok && prog.ts) progressMsgTs = prog.ts;
+      }
     }
 
     const rawThreadMessages = event.thread_ts
@@ -1599,7 +1626,8 @@ REGLAS:
           return await chat.sendMessage(input);
         } catch (e2: any) {
           if (!isTransientAiError(e2)) throw e2;
-          const fallbackModel = genAI.getGenerativeModel({ model: 'gemini-2.0-flash', tools: copilotTools });
+          const fallbackModelName = primaryModelName === 'gemini-2.5-pro' ? 'gemini-2.5-flash' : 'gemini-2.0-flash';
+          const fallbackModel = genAI.getGenerativeModel({ model: fallbackModelName, tools: copilotTools });
           const currentHist = await chat.getHistory().catch(() => chatHistory);
           chat = fallbackModel.startChat({ history: currentHist });
           return await chat.sendMessage(input);
@@ -1614,11 +1642,11 @@ REGLAS:
     let response = await sendWithAiFallback(messageInput);
     const calledTools: string[] = [];
 
-    for (let i = 0; i < 8; i++) {
+    for (let i = 0; i < 10; i++) {
       const calls = response.response.functionCalls();
       if (!calls || calls.length === 0) break;
 
-      const toolResponses: string[] = [];
+      const toolResponseParts: any[] = [];
       for (const call of calls) {
         calledTools.push(call.name);
         const args = (call.args || {}) as any;
@@ -2814,10 +2842,28 @@ REGLAS:
           }
         }
 
-        toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
+        if (resultData?.id && (call.name === 'create_brevo_mailing_campaign' || call.name === 'schedule_or_update_brevo_campaign')) {
+          updateSlackThreadContext(event.channel, threadTs, { activeCampaignId: Number(resultData.id) });
+        }
+        if (args?.query && (call.name === 'search_contacts' || call.name === 'search_ghl_live')) {
+          updateSlackThreadContext(event.channel, threadTs, { activeContact: String(args.query) });
+        }
+
+        toolResponseParts.push({
+          functionResponse: {
+            name: call.name,
+            response: { result: resultData ?? null },
+          },
+        });
       }
-      response = await sendWithAiFallback(toolResponses.join('\n\n'));
+      response = await sendWithAiFallback(toolResponseParts);
     }
+
+    updateSlackThreadContext(event.channel, threadTs, {
+      activeFiles: activeFiles.map((f) => String(f.name || f.title || '')).filter(Boolean),
+      recentTools: calledTools,
+      lastSummary: (response.response.text()?.trim() || '').slice(0, 180),
+    });
 
     const { primary, summary } = resolveInterveningAgents(rawText, calledTools, isZeusChannel, isApolloChannel);
     let rawReplyText = response.response.text()?.trim() || '';
@@ -2827,13 +2873,26 @@ REGLAS:
     }
     const bodyText = formatForSlackMrkdwn(rawReplyText || 'Listo.');
     const replyText = `${bodyText}\n\n_Intervención: ${summary}_`;
-    await postSlackMessage({
-      channel: event.channel,
-      threadTs,
-      text: replyText,
-      username: primary.name,
-      iconEmoji: primary.iconEmoji,
-    });
+    if (progressMsgTs) {
+      const upd = await updateSlackMessage({ channel: event.channel, ts: progressMsgTs, text: replyText });
+      if (!upd.ok) {
+        await postSlackMessage({
+          channel: event.channel,
+          threadTs,
+          text: replyText,
+          username: primary.name,
+          iconEmoji: primary.iconEmoji,
+        });
+      }
+    } else {
+      await postSlackMessage({
+        channel: event.channel,
+        threadTs,
+        text: replyText,
+        username: primary.name,
+        iconEmoji: primary.iconEmoji,
+      });
+    }
     if (processingReactionAdded) {
       await removeSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'hourglass_flowing_sand' }).catch(() => {});
       await addSlackReaction({ channel: event.channel, timestamp: event.ts, name: 'white_check_mark' }).catch(() => {});
@@ -2847,7 +2906,13 @@ REGLAS:
     const friendlyErr = /503|429|unavailable|high demand|overloaded/i.test(String(err?.message || ''))
       ? '⏳ El motor de IA está con un pico de demanda temporal. Por favor reintenta en unos segundos.'
       : `⚠️ No pude completar la solicitud en este momento (${String(err?.message || 'error interno').replace(/https?:\/\/\S+/g, '').slice(0, 120)}).`;
-    await postSlackMessage({ channel: event.channel, threadTs, text: friendlyErr });
+    if (progressMsgTs) {
+      await updateSlackMessage({ channel: event.channel, ts: progressMsgTs, text: friendlyErr }).catch(() =>
+        postSlackMessage({ channel: event.channel, threadTs, text: friendlyErr })
+      );
+    } else {
+      await postSlackMessage({ channel: event.channel, threadTs, text: friendlyErr });
+    }
   }
 }
 
