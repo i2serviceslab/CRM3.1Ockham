@@ -814,9 +814,15 @@ export async function handleSlackMessageEvent(event: {
     }
   }
 
-  const { textBlocks, multimodalParts, latestUploadedHtml } = hasFiles
+  const { textBlocks, multimodalParts, latestUploadedHtml: fileHtml } = hasFiles
     ? await extractSlackAttachmentsForGemini(activeFiles)
     : { textBlocks: [], multimodalParts: [], latestUploadedHtml: null };
+
+  const pastedHtml =
+    !fileHtml && isMailingChannel && /<!DOCTYPE\s+html|&lt;html|<html/i.test(rawText)
+      ? { name: 'pasted_html.html', content: rawText }
+      : null;
+  const latestUploadedHtml = fileHtml || pastedHtml;
 
   const defaultFilePrompt =
     isMailingChannel

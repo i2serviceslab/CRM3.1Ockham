@@ -91,13 +91,38 @@ export function parseColombiaDateTimeToIso(input?: string): string | undefined {
 }
 
 /**
+ * Unescapes HTML if it was pasted directly into a Slack message (where Slack converts < > & to entities).
+ */
+export function normalizeUploadedOrPastedHtml(raw: string): string {
+  const trimmed = raw.trim();
+  if (/^<!DOCTYPE\s+html/i.test(trimmed) && /&lt;html/i.test(trimmed)) {
+    return trimmed
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2018\u2019]/g, "'");
+  }
+  if (/^&lt;(!DOCTYPE\s+html|html)/i.test(trimmed)) {
+    return trimmed
+      .replace(/&lt;/g, '<')
+      .replace(/&gt;/g, '>')
+      .replace(/&amp;/g, '&')
+      .replace(/[\u201C\u201D]/g, '"')
+      .replace(/[\u2018\u2019]/g, "'");
+  }
+  return raw;
+}
+
+/**
  * Wraps any uploaded HTML document with Copper Giant's official Email Header & Footer.
  * Preserves existing official wrapper if already present.
  */
 export function wrapWithCopperOfficialHeaderFooter(
-  rawHtml: string,
+  rawHtmlInput: string,
   subjectHint?: string
 ): { html: string; inferredSubject: string; alreadyHadOfficialWrapper: boolean } {
+  const rawHtml = normalizeUploadedOrPastedHtml(rawHtmlInput);
   const hasHeaderImg = rawHtml.includes('ae54abd8-69d2-99c4-31b5-73800811de9b.jpg') || rawHtml.includes('4bb72eae-3a45-0641-6767-ae11beebc208.png');
   const hasUnsub = rawHtml.includes('{{ unsubscribe }}');
 

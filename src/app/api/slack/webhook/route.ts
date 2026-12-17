@@ -66,6 +66,7 @@ export async function POST(request: Request) {
       }
 
       if (event.type === 'app_mention' || event.type === 'message') {
+        console.log('[Slack Webhook] Dispatching', event.type, 'channel:', event.channel, 'user:', event.user, 'files:', Array.isArray(event.files) ? event.files.length : 0);
         setImmediate(() => {
           handleSlackMessageEvent(event).catch((err) => console.error('[Slack Message] Error:', err));
         });
