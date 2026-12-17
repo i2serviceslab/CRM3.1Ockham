@@ -1664,7 +1664,7 @@ REGLAS:
       const calls = response.response.functionCalls();
       if (!calls || calls.length === 0) break;
 
-      const toolResponseParts: any[] = [];
+      const toolResponses: string[] = [];
       for (const call of calls) {
         calledTools.push(call.name);
         const args = (call.args || {}) as any;
@@ -2873,14 +2873,9 @@ REGLAS:
           updateSlackThreadContext(event.channel, threadTs, { activeContact: String(args.query) });
         }
 
-        toolResponseParts.push({
-          functionResponse: {
-            name: call.name,
-            response: { result: resultData ?? null },
-          },
-        });
+        toolResponses.push(`Resultado (${call.name}):\n${JSON.stringify(resultData)}`);
       }
-      response = await sendWithAiFallback(toolResponseParts);
+      response = await sendWithAiFallback(toolResponses.join('\n\n'));
     }
 
     const finalSummaryText = response.response.text()?.trim() || '';
