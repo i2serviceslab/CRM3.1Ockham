@@ -2227,8 +2227,56 @@ REGLAS:
           } else if (!hasProductionConfirmation) {
             resultData = prodConfirmationWarning;
           } else {
-            resultData = await triggerEasyPanelDeploy(String(args.target || 'web'));
-            await auditSlackAction('REMOTE_DEPLOY_TRIGGER', `[${userInfo.name}] target=${args.target}`, resultData);
+            const target = String(args.target || 'web');
+            resultData = await triggerEasyPanelDeploy(target);
+            await auditSlackAction('REMOTE_DEPLOY_TRIGGER', `[${userInfo.name}] target=${target}`, resultData);
+            if ((resultData as any)?.ok) {
+              (resultData as any).autoVerificationScheduled = true;
+              const checkUrl =
+                target === 'crm'
+                  ? 'https://copper-giant-crm-3-ockham.wu48i0.easypanel.host/api/health'
+                  : 'https://coppergiant.com/';
+              const ch = event.channel;
+              const ts = threadTs;
+              setTimeout(async () => {
+                let lastStatus = 0;
+                let detail = '';
+                for (const waitMs of [18000, 17000, 20000]) {
+                  await new Promise((r) => setTimeout(r, waitMs));
+                  try {
+                    const res = await fetch(checkUrl, { cache: 'no-store' });
+                    lastStatus = res.status;
+                    if (res.ok) {
+                      if (target === 'crm') {
+                        const j = await res.json().catch(() => ({}));
+                        if (j?.ok && typeof j?.uptimeSeconds === 'number' && j.uptimeSeconds < 90) {
+                          detail = `HTTP ${res.status} · contenedor nuevo activo (uptime ${j.uptimeSeconds}s)`;
+                          break;
+                        }
+                        detail = `HTTP ${res.status} · esperando reinicio del contenedor`;
+                      } else {
+                        const html = await res.text();
+                        const h1Count = (html.match(/<h1\b/gi) || []).length;
+                        detail = `HTTP ${res.status} · sitio en línea (${h1Count} H1)`;
+                        break;
+                      }
+                    }
+                  } catch (e: any) {
+                    detail = e?.message || 'sin respuesta';
+                  }
+                }
+                const okFinal = lastStatus >= 200 && lastStatus < 400;
+                await postSlackMessage({
+                  channel: ch,
+                  threadTs: ts,
+                  username: OLYMPIC_AGENTS.HEPHAESTUS.name,
+                  iconEmoji: OLYMPIC_AGENTS.HEPHAESTUS.iconEmoji,
+                  text: okFinal
+                    ? `✅ *Despliegue verificado en vivo (${target})*: \`${checkUrl}\` respondió correctamente (${detail}).\n\n_Intervención: ${OLYMPIC_AGENTS.HEPHAESTUS.tag}_`
+                    : `⚠️ *Alerta post-despliegue (${target})*: \`${checkUrl}\` devolvió estado \`${lastStatus || 'sin conexión'}\` (${detail}). Conviene revisar EasyPanel.\n\n_Intervención: ${OLYMPIC_AGENTS.HEPHAESTUS.tag}_`,
+                }).catch(() => {});
+              }, 100);
+            }
           }
         } else if (call.name === 'run_seo_radar_now') {
           const runRes = await fetch('https://coppergiant.com/api/seo-radar/run', { method: 'POST', cache: 'no-store' })
