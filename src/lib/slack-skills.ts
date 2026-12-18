@@ -245,17 +245,24 @@ export async function checkMarketVolumeAnomalies() {
 
 /** #24: Detector de menciones externas de Copper Giant / Mocoa en Google News RSS */
 export async function searchExternalMentions() {
-  const url = 'https://news.google.com/rss/search?q=%22Copper+Giant%22+OR+%22Mocoa+copper%22&hl=en-US&gl=US&ceid=US:en';
+  const urls = [
+    'https://news.google.com/rss/search?q=%22Copper+Giant%22+OR+%22Mocoa+copper%22&hl=en-US&gl=US&ceid=US:en',
+    'https://news.google.com/rss/search?q=site%3Avetamadrereview.com+%22Copper+Giant%22+OR+%22Mocoa%22&hl=en-US&gl=US&ceid=US:en',
+  ];
   try {
-    const xml = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, cache: 'no-store' }).then((r) => (r.ok ? r.text() : ''));
-    const items = Array.from(xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)).slice(0, 6).map((m) => {
-      const block = m[1];
-      const title = (block.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>|<title>([\s\S]*?)<\/title>/i)?.[1] ||
-        block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '').trim();
-      const link = (block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').trim();
-      const pubDate = (block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '').trim();
-      return { title, link, pubDate };
-    });
+    const xmls = await Promise.all(
+      urls.map((u) => fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' }, cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => ''))
+    );
+    const items = xmls.flatMap((xml) =>
+      Array.from(xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)).slice(0, 5).map((m) => {
+        const block = m[1];
+        const title = (block.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>|<title>([\s\S]*?)<\/title>/i)?.[1] ||
+          block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '').trim();
+        const link = (block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').trim();
+        const pubDate = (block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '').trim();
+        return { title, link, pubDate };
+      })
+    );
     return { ok: true, count: items.length, mentions: items };
   } catch (e: any) {
     return { ok: false, error: e?.message };
