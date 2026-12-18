@@ -40,6 +40,11 @@ import {
 } from '@/lib/slack-intelligence';
 import { getHybridMemoryPromptBlock, queryHonchoPeerMemory, recordTurnToHybridMemory } from '@/lib/honcho-memory';
 import {
+  listTeamVoiceProfiles,
+  processMeetingAudioWithVoices,
+  registerTeamVoiceProfile,
+} from '@/lib/voice-minutes';
+import {
   batchSendEmailWithSafety,
   checkMarketVolumeAnomalies,
   crossCheckContactEcosystem,
@@ -128,7 +133,7 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
     if (['create_social_draft'].includes(t)) {
       keys.add('IRIS');
     }
-    if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'create_or_update_roadshow', 'schedule_dm_reminder'].includes(t)) {
+    if (['get_calendar_events', 'create_calendar_event', 'list_roadshows', 'create_or_update_roadshow', 'schedule_dm_reminder', 'process_meeting_audio'].includes(t)) {
       keys.add('CHRONOS');
     }
     if (['send_corporate_presentation', 'send_followup_email', 'get_brevo_campaign_engagement', 'import_leads_from_slack_file', 'list_contacts_by_platform', 'batch_send_email', 'cross_check_contact_ecosystem', 'create_brevo_mailing_campaign', 'schedule_or_update_brevo_campaign', 'list_brevo_campaigns', 'send_brevo_test_email'].includes(t)) {
@@ -147,7 +152,7 @@ function resolveInterveningAgents(rawText: string, calledTools: string[], forceZ
     if (['get_agent_usage_stats'].includes(t)) {
       keys.add('METIS');
     }
-    if (['generate_meeting_minutes', 'get_crm_and_ghl_summary'].includes(t)) {
+    if (['generate_meeting_minutes', 'get_crm_and_ghl_summary', 'process_meeting_audio', 'register_voice_profile', 'list_voice_profiles'].includes(t)) {
       keys.add('METIS');
     }
     if (['search_contacts', 'create_or_update_contact', 'batch_update_contacts_stage', 'list_tasks', 'complete_task', 'create_task', 'add_contact_note', 'export_contacts_csv'].includes(t)) {
@@ -669,10 +674,12 @@ async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
   textBlocks: string[];
   multimodalParts: Array<{ inlineData: { mimeType: string; data: string } }>;
   latestUploadedHtml: { name: string; content: string } | null;
+  latestUploadedAudio: { name: string; buffer: Buffer; mimeType: string } | null;
 }> {
   const textBlocks: string[] = [];
   const multimodalParts: Array<{ inlineData: { mimeType: string; data: string } }> = [];
   let latestUploadedHtml: { name: string; content: string } | null = null;
+  let latestUploadedAudio: { name: string; buffer: Buffer; mimeType: string } | null = null;
 
   for (const file of files) {
     const mime = String(file.mimetype || '').toLowerCase();
@@ -738,6 +745,9 @@ async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
         else if (lowerName.endsWith('.png')) resolvedMime = 'image/png';
         else resolvedMime = 'image/jpeg';
       }
+      if (resolvedMime.startsWith('audio/') || /\.(mp3|m4a|ogg|wav|webm)$/i.test(lowerName)) {
+        latestUploadedAudio = { name, buffer: buf, mimeType: resolvedMime };
+      }
       multimodalParts.push({
         inlineData: { mimeType: resolvedMime, data: buf.toString('base64') },
       });
@@ -745,7 +755,7 @@ async function extractSlackAttachmentsForGemini(files: any[]): Promise<{
     }
   }
 
-  return { textBlocks, multimodalParts, latestUploadedHtml };
+  return { textBlocks, multimodalParts, latestUploadedHtml, latestUploadedAudio };
 }
 
 export async function handleSlackMessageEvent(event: {
@@ -765,6 +775,7 @@ export async function handleSlackMessageEvent(event: {
   const isMusicChannel = String(event.channel || '') === SLACK_CHANNELS.music();
   const isZeusChannel = String(event.channel || '') === SLACK_CHANNELS.zeus();
   const isMailingChannel = String(event.channel || '') === SLACK_CHANNELS.mailing();
+  const isMinutesChannel = String(event.channel || '') === SLACK_CHANNELS.minutes();
   const isApolloChannel = [SLACK_CHANNELS.apolloImages(), SLACK_CHANNELS.apolloVideo()].includes(String(event.channel || ''));
   const isOperationalChannel = [
     SLACK_CHANNELS.irReleases(),
@@ -776,6 +787,7 @@ export async function handleSlackMessageEvent(event: {
     SLACK_CHANNELS.apolloImages(),
     SLACK_CHANNELS.apolloVideo(),
     SLACK_CHANNELS.mailing(),
+    SLACK_CHANNELS.minutes(),
   ].includes(String(event.channel || ''));
   const threadTs = event.thread_ts || event.ts;
 
@@ -804,7 +816,7 @@ export async function handleSlackMessageEvent(event: {
   if (!isMention && !isDirectMsg && !isTeamChannel && !isSeoChannel && !isOperationalChannel) return;
 
   // 1. Standalone business-card OCR or standalone voice-note transcription (no custom prompt, or explicit card scan request)
-  if (hasDirectFiles && !isApolloChannel) {
+  if (hasDirectFiles && !isApolloChannel && !isMinutesChannel) {
     const wantsCardScan = /\b(tarjeta|card|escanea|escanear|ocr)\b/i.test(rawText);
     const allImagesOrAudio = activeFiles.every((f) => {
       const m = String(f.mimetype || '').toLowerCase();
@@ -817,9 +829,9 @@ export async function handleSlackMessageEvent(event: {
     }
   }
 
-  const { textBlocks, multimodalParts, latestUploadedHtml: fileHtml } = hasFiles
+  const { textBlocks, multimodalParts, latestUploadedHtml: fileHtml, latestUploadedAudio } = hasFiles
     ? await extractSlackAttachmentsForGemini(activeFiles)
-    : { textBlocks: [], multimodalParts: [], latestUploadedHtml: null };
+    : { textBlocks: [], multimodalParts: [], latestUploadedHtml: null, latestUploadedAudio: null };
 
   const pastedHtml =
     !fileHtml && isMailingChannel && /<!DOCTYPE\s+html|&lt;html|<html/i.test(rawText)
@@ -828,7 +840,9 @@ export async function handleSlackMessageEvent(event: {
   const latestUploadedHtml = fileHtml || pastedHtml;
 
   const defaultFilePrompt =
-    isMailingChannel
+    isMinutesChannel
+      ? 'Acaban de subir este audio en #minutas-y-audios. Si no piden registrar una voz nueva, procésalo inmediatamente con process_meeting_audio para identificar hablantes contra el archivo de voces, generar resumen ejecutivo, decisiones, citas clave y crear las tareas en el CRM.'
+      : isMailingChannel
       ? 'Acaban de subir este HTML en #mailing-blast-brevo. Envuélvelo automáticamente con el Header y Footer oficial de Copper Giant y crea la campaña en Brevo usando create_brevo_mailing_campaign (si no indicaron fecha/hora, créala en borrador y pregúntales explícitamente qué fecha y hora de Colombia desean para programarla, además de ofrecer enviar un correo de prueba primero).'
       : String(event.channel || '') === SLACK_CHANNELS.irReleases()
       ? 'Acaban de subir este documento sin instrucciones en #ir-releases-y-deck. Léelo completo, extrae cifras clave (pozos, CuEq, MRE, fechas, citas) y propón qué actualizar en el SSOT y en coppergiant.com (news.html, investors.html, llms.txt), esperando confirmación para aplicar y desplegar.'
@@ -1515,6 +1529,33 @@ export async function handleSlackMessageEvent(event: {
               required: ['campaignId', 'emails'],
             },
           },
+          {
+            name: 'register_voice_profile',
+            description: 'Registra una muestra de voz de un miembro del equipo (Ian Harris, Carvajal, Sara Barrios, Thyana, etc.) usando el audio adjunto en Slack para identificarlo en futuras reuniones.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                speakerName: { type: SchemaType.STRING, description: 'Nombre completo del hablante (ej. "Ian Harris", "Carvajal", "Sara Barrios").' },
+                role: { type: SchemaType.STRING, description: 'Cargo o rol en Copper Giant (ej. "CEO", "Country Manager").' },
+              },
+              required: ['speakerName'],
+            },
+          },
+          {
+            name: 'list_voice_profiles',
+            description: 'Lista los perfiles de voz registrados del equipo en el archivo de voces.',
+            parameters: { type: SchemaType.OBJECT, properties: {} },
+          },
+          {
+            name: 'process_meeting_audio',
+            description: 'Analiza el audio de una reunión grupal adjunto en Slack comparándolo con el archivo de voces del equipo, identifica quién habló, genera minuta ejecutiva, decisiones, directrices de Ian y crea las tareas en el CRM.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                titleHint: { type: SchemaType.STRING, description: 'Título opcional de la reunión.' },
+              },
+            },
+          },
         ];
   const hasSpreadsheet = activeFiles.some((f) => /\.(xlsx|xls|ods|csv)$/i.test(String(f.name || '')));
   const hasImageOrVideo = activeFiles.some((f) => /^(image|video)\//i.test(String(f.mimetype || '')) || /\.(png|jpg|jpeg|webp|mp4|mov)$/i.test(String(f.name || '')));
@@ -1566,6 +1607,7 @@ REGLAS:
    • En #roadshows-y-agenda: gestiona eventos y reuniones (\`create_or_update_roadshow\`), minutas (\`generate_meeting_minutes\`) y envía follow-ups con el Deck vía Brevo (\`send_followup_email\`).
    • En #apollo-imagenes y #apollo-video (☀️ Apollo): usa \`generate_or_edit_image\` (Nano Banana 3) para crear o editar imágenes adjuntas y \`generate_video_veo\` (Veo) para generar videos, subiendo el resultado directo al hilo de Slack.
    • En #mailing-blast-brevo (💎 Plutus): cuando suban un archivo \`.html\`, usa \`create_brevo_mailing_campaign\` inmediatamente (envuelve el HTML con el Header y Footer oficial de Copper Giant y crea la campaña en Brevo para la Lista #3 \`Copper Giant\`). Si el usuario no especificó fecha y hora, créala en borrador, confirma el ID + asunto + que ya tiene el header/footer oficial, y pregúntale qué fecha y hora (hora Colombia) quiere programarla (y si desea enviar un correo de prueba primero). Cuando responda en el hilo con la fecha/hora, usa \`schedule_or_update_brevo_campaign\` para dejarla \`queued\`.
+   • En #minutas-y-audios (🏛️ Metis + ⏳ Chronos): si suben un clip/audio corto diciendo *"registra mi voz"* o *"muestra de voz de [Nombre]"*, usa \`register_voice_profile\`. Si suben el audio de una reunión, usa \`process_meeting_audio\` inmediatamente para identificar quién habló usando las voces registradas, entregar resumen ejecutivo, decisiones, citas atribuidas por persona y crear las tareas en el CRM.
 10. IMPORTANTE DE FORMATO, CONTEXTO Y ESTILO EJECUTIVO:
    • Formato Slack: negritas con UN SOLO asterisco (*texto*), NUNCA doble asterisco (**texto**), viñetas con •.
    • NUNCA menciones nombres técnicos internos de herramientas en tu respuesta al usuario; habla en lenguaje natural.
@@ -2196,6 +2238,33 @@ REGLAS:
           resultData = emails.length
             ? await sendBrevoTestEmail(Number(args.campaignId), emails)
             : { error: 'Debes indicar al menos un email de destino para la prueba.' };
+        } else if (call.name === 'register_voice_profile') {
+          if (!latestUploadedAudio) {
+            resultData = { error: 'No encontré ningún archivo o clip de audio adjunto en este mensaje o hilo.' };
+          } else {
+            resultData = await registerTeamVoiceProfile({
+              speakerName: String(args.speakerName || userInfo.name),
+              role: args.role ? String(args.role) : undefined,
+              slackUserId: event.user,
+              audioBuffer: latestUploadedAudio.buffer,
+              mimeType: latestUploadedAudio.mimeType,
+            });
+          }
+        } else if (call.name === 'list_voice_profiles') {
+          resultData = { profiles: await listTeamVoiceProfiles() };
+        } else if (call.name === 'process_meeting_audio') {
+          if (!latestUploadedAudio) {
+            resultData = { error: 'No encontré ningún archivo o clip de audio adjunto en este mensaje o hilo.' };
+          } else {
+            resultData = await processMeetingAudioWithVoices({
+              audioBuffer: latestUploadedAudio.buffer,
+              mimeType: latestUploadedAudio.mimeType,
+              filename: latestUploadedAudio.name,
+              titleHint: args.titleHint ? String(args.titleHint) : undefined,
+              requester: userInfo.name,
+              rawInstructions: rawText || undefined,
+            });
+          }
         } else if (call.name === 'github_list_files') {
           resultData = await githubListFiles(String(args.repoKey || 'web'), String(args.dirPath || ''));
         } else if (call.name === 'github_read_file') {
