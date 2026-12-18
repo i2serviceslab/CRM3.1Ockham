@@ -153,6 +153,8 @@ const TOOL_GROUPS = {
     'create_task',
     'list_tasks',
     'save_zeus_doctrine',
+    'send_followup_email',
+    'batch_send_email',
   ],
 };
 

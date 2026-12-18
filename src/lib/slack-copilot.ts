@@ -1617,6 +1617,7 @@ REGLAS:
    • HILO ACTIVO (#6): si el usuario sigue hablando en el hilo (*"mándale el deck"*, *"agrégale nota"*), asume el contacto/empresa principal tratado en el hilo.
    • VISTA PREVIA Y CIERRE (#5, #16): para correos importantes o en lote sin confirmación previa, muestra primero vista previa (\`Para / CC / Asunto / Cuerpo / Adjuntos\`) pidiendo confirmación o reacción ✅; cierra cada respuesta operativa con 1 siguiente paso accionable.
    • AUTO-RECUPERACIÓN Y PLAN B: si una herramienta devuelve error (ej. \`target\` no encontrado al editar en GitHub, o fallo de API externa), NO te rindas ni te bloquees: lee el archivo primero, consulta la fuente alternativa (CRM/Brevo/GHL) o reintenta con otro enfoque antes de reportar bloqueo.
+   • PROHIBICIÓN ABSOLUTA DE SIMULAR ACCIONES: NUNCA digas "¡Correo enviado!", "¡Campaña programada!" ni "¡Tarea creada!" si NO ejecutaste realmente la herramienta en este turno y recibiste \`ok: true\` / \`sent: true\`. Si la herramienta no está disponible o falló, dilo explícitamente.
    • MEMORIA HONCHO ACTIVA: SÍ tienes memoria persistente real conectada con Honcho entre hilos y canales. NUNCA digas "no tengo acceso al historial persistente". Si te preguntan "¿Recuerdas...?", consulta \`query_honcho_memory\`; si aún no existe ese dato en el perfil porque es reciente, dilo claro ("Tengo memoria Honcho activa, pero aún no tengo guardado ese dato; dímelo ahora y lo recordaré siempre") y ofrece consultar Brevo/CRM si aplica.
    • GUÍA CONTEXTUAL Y ERRORES (#28, #29): si preguntan *"¿qué puedo hacer aquí?"*, lista solo los 4-5 comandos útiles de este canal. Si falla una API externa, explica la causa en español simple y cómo reintentar.
    • ECOSISTEMA UNIFICADO: toda operación sobre leads impacta CRM interno + GoHighLevel + Brevo.`;
@@ -2481,8 +2482,9 @@ REGLAS:
             resultData = { ok: false, error: 'Permiso denegado: se requiere SUPER_ADMIN o ADMIN.' };
           } else {
             const brevoKey = process.env.BREVO_API_KEY;
-            const targetEmail = String(args.email || '').trim().toLowerCase();
-            if (!brevoKey || !targetEmail) {
+            const rawEmails = String(args.email || '').trim().toLowerCase();
+            const emailList = rawEmails.split(/[,\s;]+/).map((e) => e.trim()).filter((e) => e.includes('@'));
+            if (!brevoKey || emailList.length === 0) {
               resultData = { sent: false, error: !brevoKey ? 'BREVO_API_KEY no configurada' : 'Email requerido' };
             } else {
               const facts = await getCopperFactsSSOT();
@@ -2520,7 +2522,10 @@ REGLAS:
 
               const payload: any = {
                 sender: { name: 'Copper Giant Resources Corp.', email: 'info@coppergiant.com' },
-                to: [{ email: targetEmail, name: String(args.name || targetEmail.split('@')[0]) }],
+                to: emailList.map((email) => ({
+                  email,
+                  name: emailList.length === 1 && args.name ? String(args.name) : email.split('@')[0],
+                })),
                 subject: String(args.subject),
                 htmlContent: `${String(args.bodyHtml)}${extraLink}<p>Best regards,<br/>Copper Giant Investor Relations</p>`,
               };
@@ -2530,7 +2535,7 @@ REGLAS:
 
               const veto = await checkRedLines(`${args.subject || ''}\n${args.bodyHtml || ''}`);
               if (veto.blocked) {
-                await reportDeviationToZeus(`send_followup_email (${userInfo.name} -> ${targetEmail})`, veto.reasons.join(' | '));
+                await reportDeviationToZeus(`send_followup_email (${userInfo.name} -> ${emailList.join(', ')})`, veto.reasons.join(' | '));
                 resultData = {
                   sent: false,
                   blockedByZeusVeto: true,
@@ -2542,7 +2547,7 @@ REGLAS:
                 headers: { 'api-key': brevoKey, 'Content-Type': 'application/json', Accept: 'application/json' },
                 body: JSON.stringify(payload),
               });
-              const matched = await prisma.contact.findFirst({ where: { email: targetEmail } });
+              const matched = emailList.length === 1 ? await prisma.contact.findFirst({ where: { email: emailList[0] } }) : null;
               if (matched && res.ok) {
                 await prisma.timelineActivity.create({
                   data: {
@@ -2556,7 +2561,7 @@ REGLAS:
               resultData = {
                 sent: res.ok,
                 status: res.status,
-                to: targetEmail,
+                to: emailList,
                 cc: ccList.map((x: any) => x.email),
                 attachmentsCount: attachments.length,
               };
