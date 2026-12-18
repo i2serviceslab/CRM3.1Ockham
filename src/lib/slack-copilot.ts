@@ -1636,7 +1636,7 @@ REGLAS:
     }
 
     let chat = model.startChat({ history: chatHistory });
-    const isTransientAiError = (e: any) => /503|429|unavailable|high demand|overloaded|quota/i.test(String(e?.message || ''));
+    const isTransientAiError = (e: any) => /503|429|404|not found|no longer available|unavailable|high demand|overloaded|quota/i.test(String(e?.message || ''));
     const sendWithAiFallback = async (input: any) => {
       try {
         return await chat.sendMessage(input);
@@ -1647,7 +1647,7 @@ REGLAS:
           return await chat.sendMessage(input);
         } catch (e2: any) {
           if (!isTransientAiError(e2)) throw e2;
-          const fallbackModelName = primaryModelName === 'gemini-2.5-pro' ? 'gemini-2.5-flash' : 'gemini-2.0-flash';
+          const fallbackModelName = primaryModelName === 'gemini-3.1-pro-preview' ? 'gemini-2.5-flash' : 'gemini-2.0-flash';
           const fallbackModel = genAI.getGenerativeModel({ model: fallbackModelName, tools: copilotTools });
           const currentHist = await chat.getHistory().catch(() => chatHistory);
           chat = fallbackModel.startChat({ history: currentHist });

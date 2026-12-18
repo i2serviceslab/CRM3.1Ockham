@@ -224,7 +224,7 @@ export function chooseGeminiModelForTurn(params: {
   channel: string;
   text: string;
   hasMultimodal: boolean;
-}): 'gemini-2.5-pro' | 'gemini-2.5-flash' {
+}): 'gemini-3.1-pro-preview' | 'gemini-2.5-flash' {
   const ch = String(params.channel || '');
   const lower = (params.text || '').toLowerCase();
   if (
@@ -233,7 +233,7 @@ export function chooseGeminiModelForTurn(params: {
     ch === SLACK_CHANNELS.irReleases() ||
     /audita|auditor[ií]a|seo|github|parchea|corrige|implementa|doctrina|estrateg|simulador|compara|ecosistema|consistencia/i.test(lower)
   ) {
-    return 'gemini-2.5-pro';
+    return 'gemini-3.1-pro-preview';
   }
   return 'gemini-2.5-flash';
 }
