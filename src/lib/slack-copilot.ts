@@ -1486,7 +1486,8 @@ export async function handleSlackMessageEvent(event: {
                 campaignId: { type: SchemaType.NUMBER, description: 'ID numérico de la campaña en Brevo.' },
                 scheduledAtColombia: { type: SchemaType.STRING, description: 'Nueva fecha/hora en Colombia (-05:00), ej. "2026-12-18 08:30" o "mañana 8:00 am".' },
                 subject: { type: SchemaType.STRING, description: 'Nuevo asunto (opcional).' },
-                status: { type: SchemaType.STRING, description: '"queued" para activar/programar o "suspended" para pausar.' },
+                status: { type: SchemaType.STRING, description: '"queued" para reanudar o "suspended" para pausar.' },
+                sendNow: { type: SchemaType.BOOLEAN, description: 'Si true, envía la campaña inmediatamente en Brevo (requiere confirmación explícita del usuario).' },
                 useAttachedHtml: { type: SchemaType.BOOLEAN, description: 'Si true, reemplaza el HTML de la campaña con el .html adjunto envuelto en Header/Footer oficial.' },
               },
               required: ['campaignId'],
@@ -2169,14 +2170,25 @@ REGLAS:
             });
           }
         } else if (call.name === 'schedule_or_update_brevo_campaign') {
-          const useHtml = Boolean(args.useAttachedHtml) && latestUploadedHtml?.content;
-          resultData = await scheduleOrUpdateBrevoCampaign({
-            campaignId: Number(args.campaignId),
-            scheduledAtColombia: args.scheduledAtColombia ? String(args.scheduledAtColombia) : undefined,
-            subject: args.subject ? String(args.subject) : undefined,
-            rawHtml: useHtml ? latestUploadedHtml!.content : undefined,
-            status: args.status === 'queued' || args.status === 'suspended' ? args.status : undefined,
-          });
+          const isMassiveSendOrSchedule = Boolean(args.sendNow || args.scheduledAtColombia || args.status === 'queued');
+          if (isMassiveSendOrSchedule && !hasProductionConfirmation) {
+            resultData = {
+              ok: false,
+              requiresConfirmation: true,
+              warning:
+                '⚠️ ADVERTENCIA DE ENVÍO MASIVO REAL: Esta campaña en Brevo va dirigida a la Lista #3 (Copper Giant, ~5,765 suscriptores reales). Confirma el ID, asunto y fecha/hora (o envío inmediato) y pregunta al usuario: "¿Estás completamente seguro de que quieres enviarla/programarla a toda la lista? (Responde \\"Confirmo\\" o \\"Sí, estoy seguro\\" para ejecutar, o dime a qué correo enviar solo una prueba)".',
+            };
+          } else {
+            const useHtml = Boolean(args.useAttachedHtml) && latestUploadedHtml?.content;
+            resultData = await scheduleOrUpdateBrevoCampaign({
+              campaignId: Number(args.campaignId),
+              scheduledAtColombia: args.scheduledAtColombia ? String(args.scheduledAtColombia) : undefined,
+              subject: args.subject ? String(args.subject) : undefined,
+              rawHtml: useHtml ? latestUploadedHtml!.content : undefined,
+              status: args.status === 'queued' || args.status === 'suspended' ? args.status : undefined,
+              sendNow: Boolean(args.sendNow),
+            });
+          }
         } else if (call.name === 'list_brevo_campaigns') {
           resultData = { campaigns: await listBrevoCampaigns(args.limit ? Number(args.limit) : 8) };
         } else if (call.name === 'send_brevo_test_email') {

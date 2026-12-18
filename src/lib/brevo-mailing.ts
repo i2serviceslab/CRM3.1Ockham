@@ -347,7 +347,9 @@ export async function scheduleOrUpdateBrevoCampaign(params: {
   subject?: string;
   rawHtml?: string;
   status?: 'queued' | 'suspended';
+  sendNow?: boolean;
 }) {
+  const current = await brevoFetch(`/emailCampaigns/${params.campaignId}`, 'GET');
   const updatePayload: Record<string, any> = {};
   if (params.subject?.trim()) updatePayload.subject = params.subject.trim();
   if (params.rawHtml?.trim()) {
@@ -360,8 +362,12 @@ export async function scheduleOrUpdateBrevoCampaign(params: {
   if (Object.keys(updatePayload).length > 0) {
     await brevoFetch(`/emailCampaigns/${params.campaignId}`, 'PUT', updatePayload);
   }
-  if (params.status) {
-    await brevoFetch(`/emailCampaigns/${params.campaignId}/status`, 'PUT', { status: params.status });
+  if (params.sendNow) {
+    await brevoFetch(`/emailCampaigns/${params.campaignId}/sendNow`, 'POST');
+  } else if (params.status === 'suspended' && current?.status !== 'draft') {
+    await brevoFetch(`/emailCampaigns/${params.campaignId}/status`, 'PUT', { status: 'suspended' });
+  } else if (params.status === 'queued' && current?.status === 'suspended') {
+    await brevoFetch(`/emailCampaigns/${params.campaignId}/status`, 'PUT', { status: 'queued' });
   }
 
   const details = await brevoFetch(`/emailCampaigns/${params.campaignId}`, 'GET');
