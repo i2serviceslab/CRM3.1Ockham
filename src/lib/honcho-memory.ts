@@ -18,7 +18,7 @@ function getHonchoClient(): Honcho | null {
     apiKey,
     workspaceId: process.env.HONCHO_WORKSPACE_ID?.trim() || 'copper-giant-olimpo',
     ...(process.env.HONCHO_BASE_URL?.trim() ? { baseURL: process.env.HONCHO_BASE_URL.trim() } : {}),
-    timeout: 2500,
+    timeout: 6000,
     maxRetries: 1,
   });
   return honchoClient;
