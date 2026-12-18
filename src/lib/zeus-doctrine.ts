@@ -15,7 +15,7 @@ export async function ensureDoctrineFolder() {
   let folder = await prisma.mediaFolder.findFirst({ where: { name: 'Doctrina Olimpo' } });
   if (!folder) {
     folder = await prisma.mediaFolder.create({
-      data: { name: 'Doctrina Olimpo', color: '#FF002C', isSystem: true, tenantId: COPPER_GIANT_TENANT_ID },
+      data: { name: 'Doctrina Olimpo', color: '#FF002C', tenantId: COPPER_GIANT_TENANT_ID },
     });
   }
   return folder;
