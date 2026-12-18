@@ -75,6 +75,7 @@ const TOOL_GROUPS = {
     'create_task',
     'add_contact_note',
     'schedule_dm_reminder',
+    'query_honcho_memory',
   ],
   crmBatch: [
     'find_duplicates',

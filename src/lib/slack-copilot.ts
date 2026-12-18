@@ -38,7 +38,7 @@ import {
   selectToolsForSlackTurn,
   updateSlackThreadContext,
 } from '@/lib/slack-intelligence';
-import { getHybridMemoryPromptBlock, recordTurnToHybridMemory } from '@/lib/honcho-memory';
+import { getHybridMemoryPromptBlock, queryHonchoPeerMemory, recordTurnToHybridMemory } from '@/lib/honcho-memory';
 import {
   batchSendEmailWithSafety,
   checkMarketVolumeAnomalies,
@@ -1454,6 +1454,17 @@ export async function handleSlackMessageEvent(event: {
             },
           },
           {
+            name: 'query_honcho_memory',
+            description: 'Consulta la memoria persistente de Honcho sobre preferencias, correos de prueba, estilo o conversaciones pasadas del usuario en Slack.',
+            parameters: {
+              type: SchemaType.OBJECT,
+              properties: {
+                question: { type: SchemaType.STRING, description: 'Pregunta en lenguaje natural sobre lo que Honcho recuerda del usuario.' },
+              },
+              required: ['question'],
+            },
+          },
+          {
             name: 'create_brevo_mailing_campaign',
             description: 'Crea una campaña de mailing masivo en Brevo (Lista #3 Copper Giant) usando automáticamente el HTML adjunto en Slack envuelto con el Header y Footer oficial de Copper Giant. Si no se pasa scheduledAtColombia, la deja en borrador (draft) para preguntar fecha y hora.',
             parameters: {
@@ -1563,6 +1574,7 @@ REGLAS:
    • HILO ACTIVO (#6): si el usuario sigue hablando en el hilo (*"mándale el deck"*, *"agrégale nota"*), asume el contacto/empresa principal tratado en el hilo.
    • VISTA PREVIA Y CIERRE (#5, #16): para correos importantes o en lote sin confirmación previa, muestra primero vista previa (\`Para / CC / Asunto / Cuerpo / Adjuntos\`) pidiendo confirmación o reacción ✅; cierra cada respuesta operativa con 1 siguiente paso accionable.
    • AUTO-RECUPERACIÓN Y PLAN B: si una herramienta devuelve error (ej. \`target\` no encontrado al editar en GitHub, o fallo de API externa), NO te rindas ni te bloquees: lee el archivo primero, consulta la fuente alternativa (CRM/Brevo/GHL) o reintenta con otro enfoque antes de reportar bloqueo.
+   • MEMORIA HONCHO ACTIVA: SÍ tienes memoria persistente real conectada con Honcho entre hilos y canales. NUNCA digas "no tengo acceso al historial persistente". Si te preguntan "¿Recuerdas...?", consulta \`query_honcho_memory\`; si aún no existe ese dato en el perfil porque es reciente, dilo claro ("Tengo memoria Honcho activa, pero aún no tengo guardado ese dato; dímelo ahora y lo recordaré siempre") y ofrece consultar Brevo/CRM si aplica.
    • GUÍA CONTEXTUAL Y ERRORES (#28, #29): si preguntan *"¿qué puedo hacer aquí?"*, lista solo los 4-5 comandos útiles de este canal. Si falla una API externa, explica la causa en español simple y cómo reintentar.
    • ECOSISTEMA UNIFICADO: toda operación sobre leads impacta CRM interno + GoHighLevel + Brevo.`;
 
@@ -2138,6 +2150,12 @@ REGLAS:
               })),
             };
           }
+        } else if (call.name === 'query_honcho_memory') {
+          resultData = await queryHonchoPeerMemory({
+            slackUserId: event.user,
+            userName: userInfo.name,
+            question: String(args.question || rawText),
+          });
         } else if (call.name === 'create_brevo_mailing_campaign') {
           const rawHtml = String(args.htmlContent || latestUploadedHtml?.content || '').trim();
           if (!rawHtml) {

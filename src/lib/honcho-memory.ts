@@ -208,3 +208,29 @@ export async function recordTurnToHybridMemory(params: {
     // Non-blocking background ingest
   }
 }
+
+export async function queryHonchoPeerMemory(params: {
+  slackUserId?: string;
+  userName: string;
+  question: string;
+}): Promise<{ ok: boolean; answer?: string; representation?: string; note?: string }> {
+  const honcho = getHonchoClient();
+  if (!honcho) {
+    return { ok: false, note: 'HONCHO_API_KEY no configurada.' };
+  }
+  try {
+    const peerId = buildUserPeerId(params.slackUserId, params.userName);
+    const peer = await honcho.peer(peerId);
+    const [chatRes, ctxRes] = await Promise.all([
+      withTimeout(peer.chat(params.question), 4000),
+      withTimeout(peer.context({ target: peerId }), 2500),
+    ]);
+    return {
+      ok: true,
+      answer: (chatRes as any)?.content || undefined,
+      representation: (ctxRes as any)?.representation || undefined,
+    };
+  } catch (err: any) {
+    return { ok: false, note: err?.message || 'Error consultando Honcho' };
+  }
+}
