@@ -3123,8 +3123,13 @@ export async function handleSlackMemberOnboarding(userId: string) {
     }
 
     const rawName = String(user.profile?.first_name || user.real_name || user.name || 'equipo').trim();
-    const displayName = rawName.toLowerCase().includes('sbarrios') ? 'Sara' : rawName;
-    const isIan = /ian/i.test(rawName) || /ian@coppergiant\.com/i.test(String(user.profile?.email || ''));
+    const displayName = rawName.toLowerCase().includes('sbarrios')
+      ? 'Sara'
+      : rawName.toLowerCase() === 'harris'
+        ? 'Ian'
+        : rawName;
+    const emailLower = String(user.profile?.email || '').toLowerCase();
+    const isIan = /\bian\b/i.test(rawName) || /harris@coppergiant\.co|ian@coppergiant\.com/i.test(emailLower);
 
     // Persist lock record immediately before posting so concurrent retries cannot duplicate
     await prisma.systemAuditLog.create({
@@ -3144,7 +3149,7 @@ export async function handleSlackMemberOnboarding(userId: string) {
     const dmChannel = openRes?.channel?.id || uid;
 
     const welcomeDm = isIan
-      ? `⚡ *¡Bienvenido al Slack de Copper Giant, ${displayName}!*\n\nSoy *Zeus* y todo el equipo de agentes del *Olimpo* ya está conectado al CRM, GoHighLevel, Brevo, \`coppergiant.com\` y mercado en vivo.\n\n*Tu espacio especial:*\n• *#zeus-ian-doctrina* (canal privado solo para ti, Carvajal y Zeus): ahí aprendo directamente de ti y de *MIO*, te hago preguntas estratégicas y convierto tus criterios en doctrina obligatoria para todos los agentes.\n• También puedes operar desde *#olimpo-equipo*, *#ir-releases-y-deck*, *#roadshows-y-agenda* y *#seo-radar*.\n\n_Intervención: ⚡ Zeus_`
+      ? `⚡ *Welcome to Copper Giant Olimpo, Ian!* (CEO Command Center)\n\nI am *Zeus*, your strategic double and oversight lead across all Olimpo agents — connected live to our *CRM, GoHighLevel, Brevo, Honcho Memory, coppergiant.com, and TSXV: CGNT market data*.\n\n*My Core Mission:*\n• *Learn & Enforce Your Doctrine:* Protect your red lines (zero roadshow-spend optics when stock is down, strict CGNT/Mocoa relevance filter, NI 43-101 compliance, and _Show, Don't Hype_ tone) across every email, post, and agent output.\n• *Sync with MIO:* Ingest your \`.md\` briefs, voice notes, and decisions so every agent thinks and writes with your clarity.\n• *Proactive Oversight:* Audit agent activity, flag deviations in real time, and verify live production deployments.\n\n*High-Precision Channel Guide:*\n• *#zeus-ian-doctrina* (Private: Ian + Carvajal + Zeus) — Drop MIO \`.md\` files, voice notes, or rules (e.g. _"Zeus, save this red line..."_, _"Simulate investor Q&A on Colombia risk"_).\n• *#olimpo-equipo* — Executive queries, market vs. peers (_"CGNT vs peers today"_), investor briefs (_"Brief on [Name/Fund]"_), or cross-checks.\n• *#minutas-y-audios* — Upload any meeting recording or 10s voice sample (_"Register my voice as Ian Harris, CEO"_) for speaker-attributed minutes & CRM tasks.\n• *#ir-releases-y-deck* & *#seo-radar* — Review ` + "`coppergiant.com`" + ` & press releases (live web edits require explicit confirmation).\n• *#mailing-blast-brevo* — Drop an HTML newsletter for official header/footer wrapping & Brevo scheduling.\n• *#roadshows-y-agenda* — Roadshows, calendar & investor follow-ups.\n\n💡 *Quick test in #zeus-ian-doctrina:* _"Zeus, summarize our active doctrines and ask me 3 strategic questions for this week."_\n\n_Intervención: ⚡ Zeus_`
       : `✨ *¡Bienvenida a Copper Giant Slack, ${displayName}!* 👋\n\nSoy *Olimpo*, tu copiloto ejecutivo conectado en tiempo real al *CRM*, *GoHighLevel*, *Brevo*, *Google Calendar*, \`coppergiant.com\` y mercado bursátil (*TSXV: CGNT*).\n\nAquí tienes cómo empezar a experimentar desde ya:\n\n• *#olimpo-equipo* (tu centro principal — escribe directo sin mencionar a nadie):\n  - Pedir resúmenes y briefs: _"Dame un brief de [Nombre o Fondo]"_ o _"Resumen del CRM y GHL"_\n  - Gestionar tareas y notas: _"Crea una tarea para mañana..."_ o _"Agrega una nota a [Contacto]..."_\n  - Subir archivos sin texto: sube una *foto de tarjeta de presentación* (la registra sola), una *nota de voz* (la transcribe y arma minuta + tarea), o un *PDF / .md* (lo lee y resume).\n• *#crm-leads* y *#directorio-ir*:\n  - Buscar inversores, detectar duplicados o exportar listas en CSV (*"Exporta contactos en Due Diligence a CSV"*).\n• *#roadshows-y-agenda*:\n  - Organizar reuniones de eventos/roadshows, minutas y seguimiento.\n• *#seo-radar* e *#ir-releases-y-deck*:\n  - Consultar el pulso web de \`coppergiant.com\`, News Releases y Presentación Corporativa.\n• *#musica-y-vibe*:\n  - Pide cualquier canción o sintoniza nuestras *Emisoras 24/7* (*Deep Focus*, *Buena Vibra*, *Afrobeat Vibes*, *Latin Music*) escribiendo directo en el canal.\n\n💡 *Prueba rápida ahora mismo:* escríbeme aquí por DM o en *#olimpo-equipo*: _"Hola Olimpo, ¿qué tareas o reuniones tenemos pendientes hoy?"_\n\n_Intervención: 🪽 Hermes + 🏛️ Metis_`;
 
     const postedDm = await postSlackMessage({
