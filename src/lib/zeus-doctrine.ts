@@ -92,9 +92,76 @@ export async function archiveZeusDoctrine(idOrTitle: string, author = 'Zeus') {
   return { ok: true, archivedId: doc.id, title: doc.originalName || doc.name };
 }
 
+let dec2026Seeded = false;
+
+const DEC_2026_OVERRIDES = [
+  {
+    category: 'RED_LINE',
+    title: 'Optics de Roadshow y Gasto (Ian Harris)',
+    rule: 'NUNCA publicar en redes listas de ciudades visitadas ni roadtrips de lujo cuando la acción esté caída. Ian lo prohibió explícitamente: "It looks like we are spending a lot of money while share price is down 50%". Enfocar siempre en el proyecto Mocoa y en cómo se reduce el riesgo de mercado y de Colombia.',
+  },
+  {
+    category: 'RED_LINE',
+    title: 'Filtro de Relevancia CGNT (Cero relleno minero)',
+    rule: 'NUNCA usar estadísticas genéricas de formalización o titulación de pequeña minería como argumento de Copper Giant ("No necesitamos títulos. No estamos formalizando"). Todo mensaje debe conectar con licenciamiento ambiental (ANLA), consulta previa, Mocoa (cobre-molibdeno formal sin minería ilegal de oro) y re-rating institucional.',
+  },
+  {
+    category: 'IAN_VOICE',
+    title: 'Estilo Show Dont Hype (Mio + Ian Dic 2026)',
+    rule: 'Tono directo, bilingüe (EN/ES), cero adjetivos inflados y cero relleno. Principio rector del MD 2026-12-22: diseñar cada pieza para que un accionista la reenvíe diciendo "Look who is standing next to the Vice-President and what he is asking them" sin que el texto lo diga explícitamente. Etiquetar siempre a las personas en fotos/videos.',
+  },
+  {
+    category: 'DECISION_RULE',
+    title: 'Narrativa Vigente Día D / Plan de Destrabe (Override Dic 2026)',
+    rule: 'La narrativa oficial vigente que sobrescribe borradores previos se basa en Día D (15 Dic 2026): (1) Decreto 1851 en vigor: licencia ambiental y consulta previa en paralelo (~50% menos tiempo); (2) Check IA de ANLA desde ene 2027 (-70% requerimientos); (3) Proyecto de decreto ventanilla única 15 días hábiles (comentarios hasta 26 Dic); (4) Mocoa: consulta previa verificada entregada el 27 Nov 2026, EIA planeado para 2027.',
+  },
+  {
+    category: 'RED_LINE',
+    title: 'Compliance NI 43-101 en Clips y Copy',
+    rule: 'Cortar clips de video antes de mencionar cifras de recursos si no llevan el disclaimer/contexto NI 43-101 completo (regla explícita MD 2026-12-16: "Stop the cut before she gives the resource figure"). Verificar ortografía de Mocoa/CGNT y exactitud de fuentes antes de publicar.',
+  },
+  {
+    category: 'MIO_SYNC',
+    title: 'Plan Editorial Newsletter 22 Dic 2026',
+    rule: 'Siguiente newsletter (22 Dic 2026): "Colombia\'s Vice-President had a question for Copper Giant" centrado en la pregunta del VP Restrepo ("What is needed to accelerate that project?"), 5 empresas en la mesa (Drummond, Sacyr, Collective Mining, PINE Orinoquía, Copper Giant) y cita verbatim de Thyana Álvarez Claro.',
+  },
+];
+
+async function ensureDec2026DoctrinesSeeded(folderId: string) {
+  if (dec2026Seeded) return;
+  dec2026Seeded = true;
+  try {
+    const existing = await prisma.mediaFile.findMany({
+      where: { folderId },
+      select: { originalName: true },
+    });
+    const existingTitles = new Set(existing.map((e) => String(e.originalName || '').trim().toLowerCase()));
+    for (const d of DEC_2026_OVERRIDES) {
+      if (existingTitles.has(d.title.toLowerCase())) continue;
+      const fileName = `Zeus_2026-12_${d.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40)}.md`;
+      await prisma.mediaFile.create({
+        data: {
+          tenantId: COPPER_GIANT_TENANT_ID,
+          folderId,
+          name: fileName,
+          originalName: d.title,
+          url: '',
+          mimeType: 'text/markdown',
+          size: Buffer.byteLength(d.rule, 'utf8'),
+          aiCategory: d.category,
+          aiSummary: d.rule,
+        },
+      });
+    }
+  } catch {
+    dec2026Seeded = false;
+  }
+}
+
 export async function listZeusDoctrines(limit = 25) {
   const folder = await prisma.mediaFolder.findFirst({ where: { name: 'Doctrina Olimpo' } });
   if (!folder) return [];
+  await ensureDec2026DoctrinesSeeded(folder.id);
   const docs = await prisma.mediaFile.findMany({
     where: { folderId: folder.id },
     orderBy: { createdAt: 'desc' },
