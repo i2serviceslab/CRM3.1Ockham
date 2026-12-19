@@ -156,6 +156,19 @@ const TOOL_GROUPS = {
     'send_followup_email',
     'batch_send_email',
   ],
+  mioReadOnly: [
+    'save_zeus_doctrine',
+    'list_zeus_doctrines',
+    'query_honcho_memory',
+    'search_contacts',
+    'get_crm_and_ghl_summary',
+    'get_live_market_report',
+    'compare_mining_peers',
+    'get_ceoca_and_mining_news',
+    'list_roadshows',
+    'list_brevo_campaigns',
+    'inspect_live_url',
+  ],
 };
 
 /**
@@ -177,6 +190,8 @@ export function selectToolsForSlackTurn<T extends { name: string }>(
     TOOL_GROUPS.apollo.forEach((t) => allowed.add(t));
   } else if (ch === SLACK_CHANNELS.minutes()) {
     TOOL_GROUPS.minutes.forEach((t) => allowed.add(t));
+  } else if (ch === SLACK_CHANNELS.mio()) {
+    TOOL_GROUPS.mioReadOnly.forEach((t) => allowed.add(t));
   } else if (ch === SLACK_CHANNELS.zeus()) {
     TOOL_GROUPS.zeus.forEach((t) => allowed.add(t));
     ['get_crm_and_ghl_summary', 'get_live_market_report', 'compare_mining_peers'].forEach((t) => allowed.add(t));
@@ -244,6 +259,7 @@ export function chooseGeminiModelForTurn(params: {
     ch === SLACK_CHANNELS.seo() ||
     ch === SLACK_CHANNELS.irReleases() ||
     ch === SLACK_CHANNELS.minutes() ||
+    ch === SLACK_CHANNELS.mio() ||
     /audita|auditor[ií]a|seo|github|parchea|corrige|implementa|doctrina|estrateg|simulador|compara|ecosistema|consistencia/i.test(lower)
   ) {
     return 'gemini-3.1-pro-preview';

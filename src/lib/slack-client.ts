@@ -18,6 +18,7 @@ export const SLACK_CHANNELS = {
   apolloVideo: () => process.env.SLACK_APOLLO_VIDEO_CHANNEL_ID || 'C0CT3SZ52CB',   // #apollo-video
   mailing: () => process.env.SLACK_MAILING_CHANNEL_ID || 'C0CTF1CF77V',           // #mailing-blast-brevo
   minutes: () => process.env.SLACK_MINUTES_CHANNEL_ID || 'C0CTSPN738T',           // #minutas-y-audios
+  mio: () => process.env.SLACK_MIO_CHANNEL_ID || 'C0CU1GSC814',                   // #mio-olimpo (privado: MIO <-> Olimpo)
 };
 
 export function isSlackConfigured(): boolean {

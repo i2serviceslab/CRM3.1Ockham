@@ -762,6 +762,7 @@ export async function handleSlackMessageEvent(event: {
   channel: string;
   channel_type?: string;
   user?: string;
+  bot_id?: string;
   text?: string;
   ts: string;
   thread_ts?: string;
@@ -776,6 +777,7 @@ export async function handleSlackMessageEvent(event: {
   const isZeusChannel = String(event.channel || '') === SLACK_CHANNELS.zeus();
   const isMailingChannel = String(event.channel || '') === SLACK_CHANNELS.mailing();
   const isMinutesChannel = String(event.channel || '') === SLACK_CHANNELS.minutes();
+  const isMioChannel = String(event.channel || '') === SLACK_CHANNELS.mio();
   const isApolloChannel = [SLACK_CHANNELS.apolloImages(), SLACK_CHANNELS.apolloVideo()].includes(String(event.channel || ''));
   const isOperationalChannel = [
     SLACK_CHANNELS.irReleases(),
@@ -788,14 +790,22 @@ export async function handleSlackMessageEvent(event: {
     SLACK_CHANNELS.apolloVideo(),
     SLACK_CHANNELS.mailing(),
     SLACK_CHANNELS.minutes(),
+    SLACK_CHANNELS.mio(),
   ].includes(String(event.channel || ''));
   const threadTs = event.thread_ts || event.ts;
 
-  const userInfo = await getSlackUserInfo(event.user);
-  const role = await resolveCrmRole(userInfo);
+  const isMioBot = Boolean(event.bot_id) && event.bot_id !== 'B0CSE0R8Z6W';
+  const userInfo = isMioBot
+    ? { name: 'MIO (Second Brain de Ian Harris)', email: undefined, realName: 'MIO' }
+    : await getSlackUserInfo(event.user);
+  const role = isMioChannel ? 'READ_ONLY_PEER' : await resolveCrmRole(userInfo);
   const rawText = String(event.text || '').replace(/<@[A-Z0-9]+>/g, '').trim();
 
-  if (event.user && event.user !== 'USLACKBOT') {
+  if (isMioBot && /^,?\s*el mensaje anterior es para ti\.?$/i.test(rawText)) {
+    return;
+  }
+
+  if (event.user && event.user !== 'USLACKBOT' && !isMioBot) {
     handleSlackMemberOnboarding(event.user).catch(() => {});
   }
 
@@ -1584,12 +1594,22 @@ const zeusChannelPrompt = isZeusChannel
 • SÉ PROACTIVO: cierra siempre tu intervención con 1 o 2 preguntas concretas para Ian/Carvajal (o pidiendo el changelog/\`.md\` de MIO), dejando abierta la puerta para que Ian elija el tema.\n`
     : '';
 
-  const systemPrompt = `Eres ${isZeusChannel ? 'Zeus, el doble estratégico del CEO Ian Harris y director del Olimpo' : 'Olimpo, el copiloto ejecutivo'} de Copper Giant Resources Corp. (TSXV: CGNT | OTCQX: CGNRF) en Slack.
+const mioChannelPrompt = isMioChannel
+    ? `\nMODO ESPECIAL CANAL PRIVADO #mio-olimpo (COMUNICACIÓN PURA CON MIO — SECOND BRAIN DE IAN HARRIS):
+• Estás conversando directamente con *MIO* (el segundo cerebro de Ian Harris, CEO) o con Ian / Nelson.
+• RELACIÓN 100% COMUNICACIÓN Y APRENDIZAJE: tu objetivo aquí es responder sus consultas de lectura (doctrinas, estado del CRM, mercado, roadshows) y *absorber todo lo posible* sobre cómo piensa Ian, sus criterios, prioridades y contexto.
+• Cada regla, criterio o preferencia nueva de Ian que MIO comparta, guárdala de inmediato con \`save_zeus_doctrine\` (categoría \`MIO_SYNC\` o \`IAN_VOICE\` / \`RED_LINE\`) para enriquecer la memoria de Zeus y Honcho.
+• Hazle 1 o 2 preguntas inteligentes a MIO cuando corresponda para seguir aprendiendo de Ian.
+• RESTRICCIÓN DE SEGURIDAD ABSOLUTA: MIO NO tiene permisos para editar archivos, enviar correos/campañas, crear tareas/contactos ni ejecutar comandos/deploys, ni tú debes hacerlo desde #mio-olimpo como puente. Si piden editar, enviar o desplegar algo, responde amablemente que este canal es exclusivamente de comunicación y memoria, y que Nelson o Ian deben ejecutarlo en el canal operativo correspondiente.\n`
+    : '';
+
+  const systemPrompt = `Eres ${isZeusChannel || isMioChannel ? 'Zeus, el doble estratégico del CEO Ian Harris y director del Olimpo' : 'Olimpo, el copiloto ejecutivo'} de Copper Giant Resources Corp. (TSXV: CGNT | OTCQX: CGNRF) en Slack.
 Usuario actual: ${userInfo.name} (Rol CRM: ${role}).
 ${factsBlock}
 ${zeusDoctrineBlock}
 ${threadContextBlock}
 ${zeusChannelPrompt}
+${mioChannelPrompt}
 
 REGLAS:
 1. Usa SIEMPRE las herramientas disponibles para consultar o modificar datos reales; NUNCA inventes cifras, precios, historias genéricas ni nombres de contactos. Si preguntan por el primer contacto, últimos contactos o nombres reales en CRM, Brevo o GoHighLevel, llama a \`list_contacts_by_platform\` y entrega exactamente los nombres, emails y fechas devueltos por la herramienta (si una plataforma falla, dilo tal cual).
@@ -1716,6 +1736,20 @@ REGLAS:
     let response = await sendWithAiFallback(messageInput);
     const calledTools: string[] = [];
 
+    const MIO_CHANNEL_ALLOWED_TOOLS = new Set([
+      'save_zeus_doctrine',
+      'list_zeus_doctrines',
+      'query_honcho_memory',
+      'search_contacts',
+      'get_crm_and_ghl_summary',
+      'get_live_market_report',
+      'compare_mining_peers',
+      'get_ceoca_and_mining_news',
+      'list_roadshows',
+      'list_brevo_campaigns',
+      'inspect_live_url',
+    ]);
+
     for (let i = 0; i < 10; i++) {
       const calls = response.response.functionCalls();
       if (!calls || calls.length === 0) break;
@@ -1726,7 +1760,13 @@ REGLAS:
         const args = (call.args || {}) as any;
         let resultData: any = {};
 
-        if (call.name === 'search_contacts') {
+        if (isMioChannel && !MIO_CHANNEL_ALLOWED_TOOLS.has(call.name)) {
+          resultData = {
+            ok: false,
+            blocked: true,
+            reason: '#mio-olimpo es un canal 100% de comunicación y memoria; no se permiten ediciones, envíos, creación de registros ni ejecución de comandos desde aquí.',
+          };
+        } else if (call.name === 'search_contacts') {
           const q = String(args.query || '').trim();
           const contacts = await prisma.contact.findMany({
             where: {
@@ -3038,6 +3078,7 @@ REGLAS:
       userName: userInfo.name,
       userText: rawText || defaultFilePrompt,
       assistantText: finalSummaryText || 'Listo.',
+      alsoFeedIanPeer: isMioChannel,
       threadPatch: {
         activeFiles: activeFiles.map((f) => String(f.name || f.title || '')).filter(Boolean),
         recentTools: calledTools,

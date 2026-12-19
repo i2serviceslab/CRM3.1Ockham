@@ -182,6 +182,7 @@ export async function recordTurnToHybridMemory(params: {
   userText: string;
   assistantText: string;
   threadPatch: Partial<SlackThreadContext>;
+  alsoFeedIanPeer?: boolean;
 }) {
   const nextCtx = updateSlackThreadContext(params.channel, params.threadTs, params.threadPatch);
   await persistThreadContextToDb(params.channel, params.threadTs, nextCtx);
@@ -203,6 +204,16 @@ export async function recordTurnToHybridMemory(params: {
     if (params.assistantText?.trim()) msgs.push(olimpoPeer.message(params.assistantText.trim().slice(0, 4000)));
     if (msgs.length > 0) {
       await session.addMessages(msgs);
+    }
+
+    if (params.alsoFeedIanPeer && params.userText?.trim()) {
+      const ianPeer = await honcho.peer('ian_harris');
+      const mioFeedSession = await honcho.session('mio_olimpo_ian_sync');
+      await mioFeedSession.addPeers([ianPeer, olimpoPeer]).catch(() => {});
+      await mioFeedSession.addMessages([
+        ianPeer.message(`[Aprendido vía MIO]: ${params.userText.trim().slice(0, 3500)}`),
+        olimpoPeer.message(`[Olimpo respondió a MIO]: ${(params.assistantText || 'Recibido.').trim().slice(0, 2000)}`),
+      ]);
     }
   } catch {
     // Non-blocking background ingest

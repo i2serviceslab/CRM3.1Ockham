@@ -31,10 +31,15 @@ export async function POST(request: Request) {
       const event = body.event;
       const eventId = String(body.event_id || event.client_msg_id || event.ts || '');
 
-      if (event.bot_id || event.subtype === 'bot_message') {
+      const isMioChannel = String(event.channel || '') === (process.env.SLACK_MIO_CHANNEL_ID || 'C0CU1GSC814');
+      const isOlimpoSelf = event.bot_id === 'B0CSE0R8Z6W' || event.user === 'U0CSC73PJ6S';
+      if (isOlimpoSelf) {
         return NextResponse.json({ ok: true });
       }
-      if (event.type === 'message' && event.subtype && event.subtype !== 'file_share') {
+      if ((event.bot_id || event.subtype === 'bot_message') && !isMioChannel) {
+        return NextResponse.json({ ok: true });
+      }
+      if (event.type === 'message' && event.subtype && event.subtype !== 'file_share' && !(isMioChannel && event.subtype === 'bot_message')) {
         return NextResponse.json({ ok: true });
       }
       if (eventId && processedEvents.has(eventId)) {
