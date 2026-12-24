@@ -3,6 +3,7 @@ import { postSlackMessage, SLACK_CHANNELS, notifySlackArgus } from '@/lib/slack-
 import { enqueueWhatsAppMessage } from '@/lib/whatsapp-queue';
 import {
   runDjGreeting,
+  runEcosystemNewsRadar,
   runIrReleaseRadar,
   runMarketAndIntentPulse,
   runMarketSessionReport,
@@ -163,6 +164,20 @@ async function tickProactiveScheduler() {
     if (totalMinutes >= 9 * 60 + 35 && totalMinutes < 9 * 60 + 55) {
       if (await claimDailySlot('market_open', dateKey)) {
         await runMarketSessionReport('open');
+      }
+    }
+
+    // 10:00, 12:30, 15:00, 17:30 CO -> News Radar (Cobre, Copper Giant, Ian Harris)
+    for (const [label, targetMin] of [
+      ['news_1000', 10 * 60],
+      ['news_1230', 12 * 60 + 30],
+      ['news_1500', 15 * 60],
+      ['news_1730', 17 * 60 + 30],
+    ] as const) {
+      if (totalMinutes >= targetMin && totalMinutes < targetMin + 20) {
+        if (await claimDailySlot(label, dateKey)) {
+          await runEcosystemNewsRadar();
+        }
       }
     }
 

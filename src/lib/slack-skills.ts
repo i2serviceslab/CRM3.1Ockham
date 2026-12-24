@@ -243,29 +243,64 @@ export async function checkMarketVolumeAnomalies() {
   return results;
 }
 
-/** #24: Detector de menciones externas de Copper Giant / Mocoa en Google News RSS */
+/** #24: Detector de menciones externas de Copper Giant, Ian Harris y sector Cobre en Google News RSS */
 export async function searchExternalMentions() {
-  const urls = [
-    'https://news.google.com/rss/search?q=%22Copper+Giant%22+OR+%22Mocoa+copper%22&hl=en-US&gl=US&ceid=US:en',
-    'https://news.google.com/rss/search?q=site%3Avetamadrereview.com+%22Copper+Giant%22+OR+%22Mocoa%22&hl=en-US&gl=US&ceid=US:en',
+  const feeds = [
+    {
+      category: 'copperGiant',
+      label: 'Copper Giant / Mocoa',
+      url: 'https://news.google.com/rss/search?q=%22Copper+Giant%22+OR+%22Mocoa+copper%22+OR+CGNT&hl=en-US&gl=US&ceid=US:en',
+    },
+    {
+      category: 'ianHarris',
+      label: 'Ian Harris',
+      url: 'https://news.google.com/rss/search?q=%22Ian+Harris%22+(copper+OR+%22Copper+Giant%22+OR+mining+OR+Mocoa)&hl=en-US&gl=US&ceid=US:en',
+    },
+    {
+      category: 'copperSector',
+      label: 'Mercado del Cobre',
+      url: 'https://news.google.com/rss/search?q=(%22copper+price%22+OR+%22copper+market%22+OR+%22copper+mining%22)+when%3A2d&hl=en-US&gl=US&ceid=US:en',
+    },
+    {
+      category: 'copperGiant',
+      label: 'Veta Madre Review',
+      url: 'https://news.google.com/rss/search?q=site%3Avetamadrereview.com+%22Copper+Giant%22+OR+%22Mocoa%22&hl=en-US&gl=US&ceid=US:en',
+    },
   ];
+
   try {
-    const xmls = await Promise.all(
-      urls.map((u) => fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' }, cache: 'no-store' }).then((r) => (r.ok ? r.text() : '')).catch(() => ''))
-    );
-    const items = xmls.flatMap((xml) =>
-      Array.from(xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)).slice(0, 5).map((m) => {
-        const block = m[1];
-        const title = (block.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>|<title>([\s\S]*?)<\/title>/i)?.[1] ||
-          block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] || '').trim();
-        const link = (block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').trim();
-        const pubDate = (block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '').trim();
-        return { title, link, pubDate };
+    const responses = await Promise.all(
+      feeds.map(async (f) => {
+        const xml = await fetch(f.url, { headers: { 'User-Agent': 'Mozilla/5.0' }, cache: 'no-store' })
+          .then((r) => (r.ok ? r.text() : ''))
+          .catch(() => '');
+        return { ...f, xml };
       })
     );
-    return { ok: true, count: items.length, mentions: items };
+
+    const seen = new Set<string>();
+    const mentions: Array<{ category: string; label: string; title: string; link: string; pubDate: string }> = [];
+
+    for (const feed of responses) {
+      for (const m of Array.from(feed.xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)).slice(0, 4)) {
+        const block = m[1];
+        const title = (
+          block.match(/<title><!\[CDATA\[([\s\S]*?)\]\]><\/title>/i)?.[1] ||
+          block.match(/<title>([\s\S]*?)<\/title>/i)?.[1] ||
+          ''
+        ).trim();
+        const link = (block.match(/<link>([\s\S]*?)<\/link>/i)?.[1] || '').trim();
+        const pubDate = (block.match(/<pubDate>([\s\S]*?)<\/pubDate>/i)?.[1] || '').trim();
+        const dedupKey = (link || title).toLowerCase();
+        if (!title || seen.has(dedupKey)) continue;
+        seen.add(dedupKey);
+        mentions.push({ category: feed.category, label: feed.label, title, link, pubDate });
+      }
+    }
+
+    return { ok: true, count: mentions.length, mentions };
   } catch (e: any) {
-    return { ok: false, error: e?.message };
+    return { ok: false, error: e?.message, mentions: [] };
   }
 }
 

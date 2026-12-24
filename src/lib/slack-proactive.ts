@@ -351,7 +351,12 @@ export async function runMarketSessionReport(session: 'open' | 'close') {
     (v: any) => `• *Volumen ${v.symbol}:* ${Number(v.latestVolume || 0).toLocaleString()} (${v.ratio}x prom. 15d${v.anomalous ? ' 🔥 ATÍPICO' : ''})`
   );
 
-  const mentions = Array.isArray((mentionsRes as any)?.mentions) ? (mentionsRes as any).mentions.slice(0, 3) : [];
+  const mentions = Array.isArray((mentionsRes as any)?.mentions) ? (mentionsRes as any).mentions : [];
+  const cgMentions = mentions.filter((m: any) => m.category === 'copperGiant').slice(0, 2);
+  const ianMentions = mentions.filter((m: any) => m.category === 'ianHarris').slice(0, 2);
+  const cuMentions = mentions.filter((m: any) => m.category === 'copperSector').slice(0, 2);
+  const combinedMentions = [...cgMentions, ...ianMentions, ...cuMentions];
+
   const totalIntent = Number(intentRes?.totalEvents || intentRes?.total || 0);
   const title =
     session === 'open'
@@ -365,11 +370,13 @@ export async function runMarketSessionReport(session: 'open' | 'close') {
     ...quotes,
     ...(volLines.length ? volLines : []),
     '',
-    '*🌐 Sentimiento Social & Menciones Externas:*',
+    '*🌐 Sentimiento Social & Noticias (Copper Giant / Ian Harris / Cobre):*',
     `• *Intención de inversionistas (web):* ${totalIntent} eventos en \`coppergiant.com/investors.html\``,
-    mentions.length > 0
-      ? `• *Menciones recientes (${mentions.length}):*\n${mentions.map((m: any) => `  - ${m.title}`).join('\n')}`
-      : '• *Menciones recientes:* Sin nuevas menciones indexadas en las últimas horas.',
+    combinedMentions.length > 0
+      ? `• *Titulares recientes (${combinedMentions.length}):*\n${combinedMentions
+          .map((m: any) => `  - *[${m.label}]* ${m.link ? `<${m.link}|${m.title}>` : m.title}`)
+          .join('\n')}`
+      : '• *Titulares recientes:* Sin nuevas menciones indexadas en las últimas horas.',
     '',
     '_Intervención: 👁️ Argus + 🦉 Athena_',
   ];
@@ -390,5 +397,66 @@ export async function runMarketSessionReport(session: 'open' | 'close') {
     }),
   ]);
 
-  return { session, quotesCount: quotes.length, mentionsCount: mentions.length, totalIntent, alertsPost, teamPost };
+  return { session, quotesCount: quotes.length, mentionsCount: combinedMentions.length, totalIntent, alertsPost, teamPost };
+}
+
+/** Radar proactivo de noticias nuevas: Cobre, Copper Giant e Ian Harris (sin duplicados) */
+export async function runEcosystemNewsRadar() {
+  const res = await searchExternalMentions().catch(() => ({ ok: false, mentions: [] }));
+  const all = Array.isArray((res as any)?.mentions) ? (res as any).mentions : [];
+  if (all.length === 0) return { ok: true, postedCount: 0 };
+
+  const recentSeen = await prisma.systemAuditLog.findMany({
+    where: {
+      action: 'NEWS_RADAR_SEEN',
+      createdAt: { gte: new Date(Date.now() - 7 * 24 * 60 * 60 * 1000) },
+    },
+    select: { description: true },
+  });
+  const seenSet = new Set(recentSeen.map((r) => r.description));
+
+  const fresh = all
+    .filter((m: any) => {
+      const key = (m.link || m.title || '').slice(0, 220);
+      return key && !seenSet.has(key);
+    })
+    .slice(0, 6);
+
+  if (fresh.length === 0) return { ok: true, postedCount: 0 };
+
+  for (const item of fresh) {
+    const key = (item.link || item.title || '').slice(0, 220);
+    await prisma.systemAuditLog.create({
+      data: {
+        action: 'NEWS_RADAR_SEEN',
+        description: key,
+        metadata: JSON.stringify({ category: item.category, title: item.title, pubDate: item.pubDate }),
+      },
+    });
+  }
+
+  const lines = [
+    `📰 *Radar de Noticias — Cobre, Copper Giant e Ian Harris (${fresh.length} nuevas)*`,
+    ...fresh.map((m: any) => `• *[${m.label}]* ${m.link ? `<${m.link}|${m.title}>` : m.title}`),
+    '',
+    '_Intervención: 🦉 Athena + 👁️ Argus_',
+  ];
+  const text = lines.join('\n');
+
+  await Promise.all([
+    postSlackMessage({
+      channel: SLACK_CHANNELS.alerts(),
+      text,
+      username: 'Athena · Inteligencia de Noticias',
+      iconEmoji: ':owl:',
+    }),
+    postSlackMessage({
+      channel: SLACK_CHANNELS.team(),
+      text,
+      username: 'Athena · Inteligencia de Noticias',
+      iconEmoji: ':owl:',
+    }),
+  ]);
+
+  return { ok: true, postedCount: fresh.length };
 }
