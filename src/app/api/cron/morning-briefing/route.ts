@@ -14,6 +14,7 @@ import {
   runDjGreeting,
   runIrReleaseRadar,
   runMarketAndIntentPulse,
+  runMarketSessionReport,
   runPostDeployAudit,
   runRoadshowFollowupWatch,
   runTeamHandoffAndHygiene,
@@ -337,6 +338,11 @@ Cierra con: _Intervención: ⚡ Zeus_`
     if (mode === 'post_deploy_audit') {
       const audit = await runPostDeployAudit();
       return NextResponse.json({ success: true, mode, audit });
+    }
+
+    if (mode === 'market_open' || mode === 'market_close') {
+      const report = await runMarketSessionReport(mode === 'market_open' ? 'open' : 'close');
+      return NextResponse.json({ success: true, mode, report });
     }
 
     if (mode === 'market_brevo') {

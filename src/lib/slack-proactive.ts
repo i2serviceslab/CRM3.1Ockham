@@ -2,7 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { getCopperFactsSSOT } from '@/lib/copper-facts';
 import { postSlackMessage, SLACK_CHANNELS } from '@/lib/slack-client';
 import { auditEcosystemConsistency } from '@/lib/zeus-doctrine';
-import { checkMarketVolumeAnomalies } from '@/lib/slack-skills';
+import { checkMarketVolumeAnomalies, searchExternalMentions } from '@/lib/slack-skills';
 
 const WEB_BASE = (process.env.COPPERGIANT_WEB_URL || 'https://coppergiant.com').replace(/\/$/, '');
 const RADIO_URL = 'https://copper-giant-crm-3-ockham.wu48i0.easypanel.host/radio';
@@ -310,4 +310,85 @@ export async function runTeamHandoffAndHygiene(kind: 'hygiene' | 'handoff' | 'ce
     username: 'Metis · Jefa de Despacho',
     iconEmoji: ':classical_building:',
   });
+}
+
+/** Reporte programado de Apertura / Cierre de Mercado + Sentimiento Social y Menciones */
+export async function runMarketSessionReport(session: 'open' | 'close') {
+  const syms = [
+    { sym: 'CGNT.V', label: 'TSXV: CGNT' },
+    { sym: 'CGNRF', label: 'OTCQX: CGNRF' },
+    { sym: 'HG=F', label: 'Cobre (HG=F)' },
+  ];
+
+  const [quotes, volAnomalies, mentionsRes, intentRes] = await Promise.all([
+    Promise.all(
+      syms.map(async (s) => {
+        try {
+          const r = await fetch(
+            `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(s.sym)}?interval=1d&range=2d`,
+            { headers: { 'User-Agent': 'Mozilla/5.0' }, cache: 'no-store' }
+          );
+          if (!r.ok) return `• *${s.label}:* Sin datos`;
+          const j = await r.json();
+          const meta = j?.chart?.result?.[0]?.meta;
+          const price = meta?.regularMarketPrice;
+          const prev = meta?.chartPreviousClose || meta?.previousClose;
+          if (!price) return `• *${s.label}:* Sin cotización`;
+          const pct = prev ? ((price - prev) / prev) * 100 : 0;
+          const arrow = pct > 0 ? '🟢 +' : pct < 0 ? '🔴 ' : '⚪ ';
+          return `• *${s.label}:* $${Number(price).toFixed(2)} ${meta?.currency || ''} (${arrow}${pct.toFixed(2)}%)`;
+        } catch {
+          return `• *${s.label}:* Error de consulta`;
+        }
+      })
+    ),
+    checkMarketVolumeAnomalies().catch(() => []),
+    searchExternalMentions().catch(() => ({ ok: false, mentions: [] })),
+    fetch(`${WEB_BASE}/api/investor-intent`, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null),
+  ]);
+
+  const volLines = (volAnomalies || []).map(
+    (v: any) => `• *Volumen ${v.symbol}:* ${Number(v.latestVolume || 0).toLocaleString()} (${v.ratio}x prom. 15d${v.anomalous ? ' 🔥 ATÍPICO' : ''})`
+  );
+
+  const mentions = Array.isArray((mentionsRes as any)?.mentions) ? (mentionsRes as any).mentions.slice(0, 3) : [];
+  const totalIntent = Number(intentRes?.totalEvents || intentRes?.total || 0);
+  const title =
+    session === 'open'
+      ? '🔔 *Apertura de Mercado & Pulso Social (09:35 ET)*'
+      : '🔕 *Cierre de Mercado & Sentimiento Social (16:10 ET)*';
+
+  const lines = [
+    title,
+    '',
+    '*📊 Cotización & Volumen:*',
+    ...quotes,
+    ...(volLines.length ? volLines : []),
+    '',
+    '*🌐 Sentimiento Social & Menciones Externas:*',
+    `• *Intención de inversionistas (web):* ${totalIntent} eventos en \`coppergiant.com/investors.html\``,
+    mentions.length > 0
+      ? `• *Menciones recientes (${mentions.length}):*\n${mentions.map((m: any) => `  - ${m.title}`).join('\n')}`
+      : '• *Menciones recientes:* Sin nuevas menciones indexadas en las últimas horas.',
+    '',
+    '_Intervención: 👁️ Argus + 🦉 Athena_',
+  ];
+
+  const text = lines.join('\n');
+  const [alertsPost, teamPost] = await Promise.all([
+    postSlackMessage({
+      channel: SLACK_CHANNELS.alerts(),
+      text,
+      username: 'Argus · Vigilante de Mercados',
+      iconEmoji: ':eye:',
+    }),
+    postSlackMessage({
+      channel: SLACK_CHANNELS.team(),
+      text,
+      username: 'Argus · Vigilante de Mercados',
+      iconEmoji: ':eye:',
+    }),
+  ]);
+
+  return { session, quotesCount: quotes.length, mentionsCount: mentions.length, totalIntent, alertsPost, teamPost };
 }
