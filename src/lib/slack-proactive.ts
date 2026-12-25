@@ -1,30 +1,11 @@
 import { prisma } from '@/lib/prisma';
 import { getCopperFactsSSOT } from '@/lib/copper-facts';
 import { postSlackMessage, SLACK_CHANNELS } from '@/lib/slack-client';
-import { enqueueWhatsAppMessage } from '@/lib/whatsapp-queue';
 import { auditEcosystemConsistency } from '@/lib/zeus-doctrine';
 import { checkMarketVolumeAnomalies, searchExternalMentions } from '@/lib/slack-skills';
 
 const WEB_BASE = (process.env.COPPERGIANT_WEB_URL || 'https://coppergiant.com').replace(/\/$/, '');
 const RADIO_URL = 'https://copper-giant-crm-3-ockham.wu48i0.easypanel.host/radio';
-
-async function notifyAdminsWhatsApp(text: string, senderName: string) {
-  try {
-    const admins = await prisma.user.findMany({
-      where: { role: { in: ['SUPER_ADMIN', 'TENANT_ADMIN'] } },
-      select: { phone: true },
-    });
-    // Convert Slack *bold* and <url|label> into clean WhatsApp formatting
-    const waText = text
-      .replace(/<([^|>]+)\|([^>]+)>/g, '$2 ($1)')
-      .replace(/`([^`]+)`/g, '$1');
-    for (const phone of admins.map((a) => a.phone).filter(Boolean)) {
-      enqueueWhatsAppMessage({ to: phone, text: waText, senderName });
-    }
-  } catch (e: any) {
-    console.error('[ProactiveWA] notify error:', e?.message);
-  }
-}
 
 /** #6, #8, #9: Detecta desfase News Release vs SSOT, PDFs rotos (404) y sugiere difusión Brevo */
 export async function runIrReleaseRadar() {
@@ -234,7 +215,6 @@ export async function runMarketAndIntentPulse() {
       username: 'Argus · Vigilante de Mercados',
       iconEmoji: ':eye:',
     });
-    await notifyAdminsWhatsApp(marketText, 'Argus · Mercado');
   }
 
   // #18: Picos de investor-intent
@@ -435,7 +415,6 @@ export async function runMarketSessionReport(session: 'open' | 'close') {
       username: 'Argus · Vigilante de Mercados',
       iconEmoji: ':eye:',
     }),
-    notifyAdminsWhatsApp(text, session === 'open' ? 'Argus · Apertura Mercado' : 'Argus · Cierre Mercado'),
   ]);
 
   return { session, quotesCount: quotes.length, mentionsCount: combinedMentions.length, totalIntent, alertsPost, teamPost };
@@ -497,7 +476,6 @@ export async function runEcosystemNewsRadar() {
       username: 'Athena · Inteligencia de Noticias',
       iconEmoji: ':owl:',
     }),
-    notifyAdminsWhatsApp(text, 'Athena · Radar Noticias'),
   ]);
 
   return { ok: true, postedCount: fresh.length };
